@@ -1,0 +1,25 @@
+# Produção (VM na nuvem). Usado junto com o compose principal:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Só o nginx (frontend) fica público, na porta 80. Banco, API e métricas
+# ficam na rede interna do Docker. Prometheus e Grafana ouvem só em 127.0.0.1:
+# acesse por túnel SSH (ssh -L 3001:localhost:3001 usuario@ip).
+# !override/!reset trocam a lista de portas em vez de somar (Compose >= 2.24).
+
+services:
+  postgres:
+    ports: !reset []
+
+  api:
+    ports: !reset []
+
+  frontend:
+    ports: !override
+      - '80:80'
+
+  prometheus:
+    ports: !override
+      - '127.0.0.1:9090:9090'
+
+  grafana:
+    ports: !override
+      - '127.0.0.1:3001:3000'

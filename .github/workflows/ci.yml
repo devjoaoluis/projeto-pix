@@ -128,3 +128,27 @@ jobs:
         # Nota: 'terraform plan' fica para depois; com provider docker e estado local,
         # o runner planejaria contra um Docker vazio. Só vale com nuvem e estado remoto.
         run: terraform validate
+
+  deploy:
+    name: Deploy na VM (AWS EC2)
+    # Só em push na main, depois de todos os testes, e só quando a variável
+    # DEPLOY_ENABLED=true existir no repo (Settings > Variables), para não falhar
+    # enquanto a VM e os secrets não estiverem configurados.
+    needs: [test-and-build, integration-tests, docker-build, terraform]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    concurrency: deploy-producao
+    steps:
+      - name: Atualizar e subir os containers via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            set -e
+            cd ~/projeto-pix
+            git fetch origin main
+            git reset --hard origin/main
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+            docker image prune -f
