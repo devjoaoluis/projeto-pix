@@ -251,6 +251,10 @@ describe('funcionalidades disponíveis nas telas', () => {
     ['Ativar conta', 'activate'],
   ] as const)('contas pede confirmação para %s', async (label, action) => {
     vi.mocked(api.accountAction).mockResolvedValue(account);
+    if (action === 'activate')
+      vi.mocked(api.accounts).mockResolvedValue([
+        { ...account, status: 'BLOCKED' },
+      ]);
     mount(<AccountsPage />);
     await menu(label);
     expect(api.accountAction).not.toHaveBeenCalled();

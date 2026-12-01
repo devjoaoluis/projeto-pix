@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Shuffle } from 'lucide-react';
+import { KeyRound, Plus, Shuffle } from 'lucide-react';
 import { api } from '@/services/api';
 import { useAction } from '@/hooks/use-api';
 import type { PixKey } from '@/types/api';
@@ -10,6 +10,8 @@ import { Card } from '@/components/ui/card';
 import { Badge, label } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
 import { ActionMenu } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import {
   CopyButton,
   Field,
@@ -17,6 +19,7 @@ import {
   QueryState,
   Submit,
 } from '@/components/shared';
+
 export default function KeysPage() {
   const [account, setAccount] = useState('');
   const [open, setOpen] = useState(false);
@@ -61,107 +64,132 @@ export default function KeysPage() {
     setValue(action === '' ? key.key : '');
     setTarget('');
   }
+  const startCreate = () => {
+    setValue('');
+    setOpen(true);
+  };
+  const hasSuspended = !!query.data?.some((k) => k.suspendedReason);
   return (
     <>
       <PageTitle
         title="Chaves Pix"
         description="Suas conexões para enviar e receber."
         action={
-          <Button
-            disabled={!account}
-            onClick={() => {
-              setValue('');
-              setOpen(true);
-            }}
-          >
+          <Button disabled={!account} onClick={startCreate}>
             <Plus size={17} /> Adicionar chave
           </Button>
         }
       />
       <Card>
-        <div className="toolbar">
-          <AccountSelect value={account} onChange={setAccount} />
+        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
+          <div className="w-full max-w-sm">
+            <AccountSelect value={account} onChange={setAccount} />
+          </div>
           {account && (
-            <span className="muted">{query.data?.length || 0} chaves</span>
+            <span className="text-sm text-muted-foreground">
+              {query.data?.length || 0} chaves
+            </span>
           )}
         </div>
         {account ? (
-          <QueryState query={query} empty={!query.data?.length}>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Chave</th>
-                    <th>Tipo</th>
-                    <th>Status</th>
-                    <th>Motivo da suspensão</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {query.data?.map((k) => (
-                    <tr key={k.id}>
-                      <td>
-                        <span className="key-value">
+          <QueryState
+            query={query}
+            empty={!query.data?.length}
+            emptyTitle="Nenhuma chave Pix nesta conta"
+            emptyDescription="Cadastre uma chave para receber transferências com facilidade."
+            emptyAction={
+              <Button onClick={startCreate}>
+                <Plus size={17} /> Adicionar chave
+              </Button>
+            }
+          >
+            <Table>
+              <thead>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Chave</TableHead>
+                  <TableHead>Tipo</TableHead>
+                  <TableHead>Status</TableHead>
+                  {hasSuspended && <TableHead>Motivo da suspensão</TableHead>}
+                  <TableHead>
+                    <span className="sr-only">Ações</span>
+                  </TableHead>
+                </TableRow>
+              </thead>
+              <tbody>
+                {query.data?.map((k) => (
+                  <TableRow key={k.id}>
+                    <TableCell>
+                      <span className="flex items-center gap-1">
+                        <span
+                          className="max-w-48 truncate font-mono text-[13px] sm:max-w-72"
+                          title={k.key}
+                        >
                           {k.key}
-                          <CopyButton value={k.key} />
                         </span>
-                      </td>
-                      <td>{label(k.type)}</td>
-                      <td>
-                        <Badge value={k.status} />
-                      </td>
-                      <td>{k.suspendedReason || '—'}</td>
-                      <td>
-                        <ActionMenu
-                          items={[
-                            {
-                              label: 'Editar chave / conta',
-                              action: () => choose(k, '', 'Editar chave'),
-                            },
-                            {
-                              label: 'Gerar novo valor aleatório',
-                              action: () =>
-                                choose(
-                                  k,
-                                  'random',
-                                  'Substituir por chave aleatória',
-                                ),
-                            },
-                            ...(k.status === 'ACTIVE'
-                              ? [
-                                  {
-                                    label: 'Suspender',
-                                    action: () =>
-                                      choose(k, 'suspend', 'Suspender chave'),
-                                  },
-                                ]
-                              : [
-                                  {
-                                    label: 'Desbloquear',
-                                    action: () =>
-                                      choose(k, 'unblock', 'Desbloquear chave'),
-                                  },
-                                ]),
-                            {
-                              label: 'Remover',
-                              danger: true,
-                              action: () =>
-                                choose(k, 'delete', 'Remover chave'),
-                            },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        <CopyButton value={k.key} />
+                      </span>
+                    </TableCell>
+                    <TableCell>{label(k.type)}</TableCell>
+                    <TableCell>
+                      <Badge value={k.status} />
+                    </TableCell>
+                    {hasSuspended && (
+                      <TableCell>{k.suspendedReason || '—'}</TableCell>
+                    )}
+                    <TableCell className="text-right">
+                      <ActionMenu
+                        items={[
+                          {
+                            label: 'Editar chave / conta',
+                            action: () => choose(k, '', 'Editar chave'),
+                          },
+                          {
+                            label: 'Gerar novo valor aleatório',
+                            action: () =>
+                              choose(
+                                k,
+                                'random',
+                                'Substituir por chave aleatória',
+                              ),
+                          },
+                          ...(k.status === 'ACTIVE'
+                            ? [
+                                {
+                                  label: 'Suspender',
+                                  action: () =>
+                                    choose(k, 'suspend', 'Suspender chave'),
+                                },
+                              ]
+                            : [
+                                {
+                                  label: 'Desbloquear',
+                                  action: () =>
+                                    choose(k, 'unblock', 'Desbloquear chave'),
+                                },
+                              ]),
+                          {
+                            label: 'Remover',
+                            danger: true,
+                            action: () => choose(k, 'delete', 'Remover chave'),
+                          },
+                        ]}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </tbody>
+            </Table>
           </QueryState>
         ) : (
-          <div className="empty">
-            <strong>Selecione uma conta</strong>
-            <p>Consulte e gerencie as chaves vinculadas à conta.</p>
+          <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+            <div className="mb-1 rounded-full bg-muted p-3">
+              <KeyRound className="size-6 text-muted-foreground" />
+            </div>
+            <strong className="text-foreground">Selecione uma conta</strong>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Escolha uma conta acima para consultar e gerenciar as chaves Pix
+              vinculadas a ela.
+            </p>
           </div>
         )}
       </Card>
@@ -172,7 +200,7 @@ export default function KeysPage() {
         description="O tipo é identificado automaticamente pela API."
       >
         <form
-          className="form"
+          className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             create.mutate(false);
@@ -180,7 +208,7 @@ export default function KeysPage() {
         >
           <Field label="CPF, CNPJ, e-mail ou telefone internacional">
             {(id) => (
-              <input
+              <Input
                 id={id}
                 required
                 value={value}
@@ -190,11 +218,11 @@ export default function KeysPage() {
             )}
           </Field>
           {create.isError && (
-            <p className="field-error" role="alert">
+            <p className="text-sm text-destructive" role="alert">
               {create.error.message}
             </p>
           )}
-          <div className="dialog-actions">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               variant="outline"
               disabled={create.isPending}
@@ -215,7 +243,7 @@ export default function KeysPage() {
         description={`Confirme a operação para a chave ${op?.key.key || ''}.`}
       >
         <form
-          className="form"
+          className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             action.mutate();
@@ -225,7 +253,7 @@ export default function KeysPage() {
             <>
               <Field label="Valor da chave">
                 {(id) => (
-                  <input
+                  <Input
                     id={id}
                     required
                     value={value}
@@ -243,7 +271,7 @@ export default function KeysPage() {
           {op?.action === 'suspend' && (
             <Field label="Motivo (opcional)">
               {(id) => (
-                <input
+                <Input
                   id={id}
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
@@ -252,11 +280,11 @@ export default function KeysPage() {
             </Field>
           )}
           {action.isError && (
-            <p className="field-error" role="alert">
+            <p className="text-sm text-destructive" role="alert">
               {action.error.message}
             </p>
           )}
-          <div className="dialog-actions">
+          <div className="flex justify-end gap-2">
             <Submit pending={action.isPending}>Confirmar</Submit>
           </div>
         </form>
