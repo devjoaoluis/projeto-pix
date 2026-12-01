@@ -18,7 +18,7 @@ import { cn, money, shortId } from '@/lib/utils';
 import { fieldClass } from './ui/input';
 import { HIDDEN_MONEY } from '@/hooks/use-hide-amounts';
 export function PageTitle({
-  eyebrow = 'PROJETO PIX',
+  eyebrow,
   title,
   description,
   action,
@@ -31,9 +31,9 @@ export function PageTitle({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="grid gap-1">
-        <p className="text-xs font-semibold tracking-widest text-primary uppercase">
-          {eyebrow}
-        </p>
+        {eyebrow && (
+          <p className="text-sm font-medium text-primary">{eyebrow}</p>
+        )}
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
           {title}
         </h1>
@@ -280,7 +280,7 @@ export function TransactionTable({
     <div className="grid gap-2">
       {groups.map((group) => (
         <section key={group.key}>
-          <h3 className="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          <h3 className="px-4 pt-3 pb-1 text-[13px] font-medium text-muted-foreground">
             {group.title}
           </h3>
           <ul>

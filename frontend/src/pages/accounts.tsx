@@ -94,7 +94,7 @@ export default function AccountsPage() {
             placeholder="Buscar por titular ou ID"
           />
           <span className="text-sm text-muted-foreground">
-            {items.length} contas
+            {items.length} {items.length === 1 ? 'conta' : 'contas'}
           </span>
         </div>
         <QueryState

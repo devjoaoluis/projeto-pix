@@ -77,7 +77,11 @@ export default function App() {
             </Button>
           </div>
         </header>
-        <main id="content" tabIndex={-1}>
+        <main
+          id="content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-6xl px-4 py-6 outline-none sm:px-6 lg:px-10 lg:py-10"
+        >
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/usuarios" element={<UsersPage />} />
