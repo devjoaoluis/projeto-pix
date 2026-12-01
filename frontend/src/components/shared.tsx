@@ -364,11 +364,14 @@ export function TransactionTable({
 }
 export function Detail({ data }: { data: Record<string, ReactNode> }) {
   return (
-    <dl className="details">
+    <dl className="grid divide-y divide-border rounded-lg border border-border bg-muted/40 text-sm">
       {Object.entries(data).map(([k, v]) => (
-        <div key={k}>
-          <dt>{k}</dt>
-          <dd>{v ?? '—'}</dd>
+        <div
+          key={k}
+          className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5"
+        >
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="font-medium break-all text-foreground">{v ?? '—'}</dd>
         </div>
       ))}
     </dl>
