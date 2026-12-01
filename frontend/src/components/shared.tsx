@@ -14,7 +14,8 @@ import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
 import { Badge, label } from './ui/badge';
 import type { Transaction } from '@/types/api';
-import { date, money, shortId } from '@/lib/utils';
+import { cn, date, money, shortId } from '@/lib/utils';
+import { fieldClass } from './ui/input';
 export function PageTitle({
   eyebrow = 'PROJETO PIX',
   title,
@@ -27,11 +28,15 @@ export function PageTitle({
   action?: ReactNode;
 }) {
   return (
-    <div className="page-title">
-      <div>
-        <p className="eyebrow">{eyebrow}</p>
-        <h1>{title}</h1>
-        <p className="muted">{description}</p>
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="grid gap-1">
+        <p className="text-xs font-semibold tracking-widest text-primary uppercase">
+          {eyebrow}
+        </p>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          {title}
+        </h1>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       {action}
     </div>
@@ -40,26 +45,39 @@ export function PageTitle({
 export function QueryState({
   query,
   empty,
+  emptyTitle = 'Nenhum registro encontrado',
+  emptyDescription = 'Os registros aparecerão aqui assim que estiverem disponíveis.',
+  emptyAction,
   children,
 }: {
   query: Pick<UseQueryResult, 'isPending' | 'isError' | 'error' | 'refetch'>;
   empty?: boolean;
+  emptyTitle?: string;
+  emptyDescription?: string;
+  emptyAction?: ReactNode;
   children: ReactNode;
 }) {
   if (query.isPending)
     return (
-      <div className="skeletons" aria-label="Carregando" role="status">
+      <div className="grid gap-3 p-4" aria-label="Carregando" role="status">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="skeleton" />
+          <div key={i} className="h-10 animate-pulse rounded-md bg-muted" />
         ))}
       </div>
     );
   if (query.isError)
     return (
-      <div className="empty error" role="alert">
-        <AlertCircle />
-        <strong>Não foi possível carregar os dados</strong>
-        <p>{query.error?.message}</p>
+      <div
+        className="flex flex-col items-center gap-2 px-6 py-10 text-center"
+        role="alert"
+      >
+        <AlertCircle className="size-8 text-destructive" />
+        <strong className="text-foreground">
+          Não foi possível carregar os dados
+        </strong>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          {query.error?.message}
+        </p>
         <Button variant="outline" onClick={() => void query.refetch()}>
           Tentar novamente
         </Button>
@@ -67,10 +85,15 @@ export function QueryState({
     );
   if (empty)
     return (
-      <div className="empty">
-        <Inbox />
-        <strong>Nenhum registro encontrado</strong>
-        <p>Os registros aparecerão aqui assim que estiverem disponíveis.</p>
+      <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+        <div className="mb-1 rounded-full bg-muted p-3">
+          <Inbox className="size-6 text-muted-foreground" />
+        </div>
+        <strong className="text-foreground">{emptyTitle}</strong>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          {emptyDescription}
+        </p>
+        {emptyAction && <div className="mt-2">{emptyAction}</div>}
       </div>
     );
   return <>{children}</>;
@@ -86,11 +109,17 @@ export function Field({
 }) {
   const id = useId();
   return (
-    <div className="field">
-      <label htmlFor={id}>{text}</label>
+    <div className="grid gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium text-foreground">
+        {text}
+      </label>
       {children(id)}
       {error && (
-        <p className="field-error" id={`${id}-error`} role="alert">
+        <p
+          className="text-xs text-destructive"
+          id={`${id}-error`}
+          role="alert"
+        >
           {error}
         </p>
       )}
@@ -107,13 +136,17 @@ export function SearchInput({
   placeholder: string;
 }) {
   return (
-    <div className="search">
-      <Search size={17} />
+    <div className="relative w-full max-w-sm">
+      <Search
+        size={16}
+        className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+      />
       <input
         aria-label={placeholder}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        className={cn(fieldClass, 'h-10 pl-9')}
       />
     </div>
   );
@@ -127,7 +160,7 @@ export function Submit({
 }) {
   return (
     <Button type="submit" disabled={pending}>
-      {pending && <LoaderCircle className="spin" size={16} />}{' '}
+      {pending && <LoaderCircle className="animate-spin" size={16} />}{' '}
       {pending ? 'Processando…' : children}
     </Button>
   );
@@ -180,7 +213,7 @@ export function Confirm({
         title={title}
         description={description}
       >
-        <div className="dialog-actions">
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
           <Button
             variant="outline"
             disabled={busy}
