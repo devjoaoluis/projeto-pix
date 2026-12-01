@@ -14,8 +14,9 @@ import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
 import { Badge, label } from './ui/badge';
 import type { Transaction } from '@/types/api';
-import { cn, date, money, shortId } from '@/lib/utils';
+import { cn, money, shortId } from '@/lib/utils';
 import { fieldClass } from './ui/input';
+import { HIDDEN_MONEY } from '@/hooks/use-hide-amounts';
 export function PageTitle({
   eyebrow = 'PROJETO PIX',
   title,
@@ -115,11 +116,7 @@ export function Field({
       </label>
       {children(id)}
       {error && (
-        <p
-          className="text-xs text-destructive"
-          id={`${id}-error`}
-          role="alert"
-        >
+        <p className="text-xs text-destructive" id={`${id}-error`} role="alert">
           {error}
         </p>
       )}
@@ -243,82 +240,125 @@ export function Confirm({
     </>
   );
 }
+const TZ = 'America/Sao_Paulo';
+const eventDate = (tx: Transaction) => tx.scheduledAt || tx.createdAt;
+const dayKey = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: TZ });
+function dayTitle(key: string, d: Date) {
+  const now = Date.now();
+  if (key === dayKey(new Date(now))) return 'Hoje';
+  if (key === dayKey(new Date(now - 86_400_000))) return 'Ontem';
+  return d.toLocaleDateString('pt-BR', {
+    timeZone: TZ,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
 export function TransactionTable({
   items,
   onCancel,
   onSelect,
+  hideAmounts = false,
 }: {
   items: Transaction[];
   onCancel?: (tx: Transaction) => void;
   onSelect?: (tx: Transaction) => void;
+  hideAmounts?: boolean;
 }) {
+  const groups: { key: string; title: string; txs: Transaction[] }[] = [];
+  [...items]
+    .sort((a, b) => eventDate(b).localeCompare(eventDate(a)))
+    .forEach((tx) => {
+      const d = new Date(eventDate(tx));
+      const key = dayKey(d);
+      const last = groups[groups.length - 1];
+      if (last?.key === key) last.txs.push(tx);
+      else groups.push({ key, title: dayTitle(key, d), txs: [tx] });
+    });
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Operação</th>
-            <th>Data e horário</th>
-            <th>Valor</th>
-            <th>Status</th>
-            <th>
-              <span className="sr-only">Ações</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {[...items]
-            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-            .map((tx) => (
-              <tr key={tx.id}>
-                <td>
-                  <div className="cell-main">
-                    <span
-                      className={`transaction-icon ${tx.type === 'RECEIVE' ? 'incoming' : ''}`}
+    <div className="grid gap-2">
+      {groups.map((group) => (
+        <section key={group.key}>
+          <h3 className="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            {group.title}
+          </h3>
+          <ul>
+            {group.txs.map((tx) => {
+              const incoming = tx.type === 'RECEIVE';
+              const name = tx.description || label(tx.type);
+              return (
+                <li
+                  key={tx.id}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 last:border-0 hover:bg-muted/60"
+                >
+                  <span
+                    className={cn(
+                      'flex size-10 shrink-0 items-center justify-center rounded-full',
+                      incoming
+                        ? 'bg-primary/15 text-primary'
+                        : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    {incoming ? (
+                      <ArrowDownLeft size={18} aria-hidden />
+                    ) : (
+                      <ArrowUpRight size={18} aria-hidden />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1 basis-40">
+                    {onSelect ? (
+                      <button
+                        className="block max-w-full min-h-6 truncate text-left text-sm font-medium text-foreground hover:underline"
+                        onClick={() => onSelect(tx)}
+                      >
+                        {name}
+                      </button>
+                    ) : (
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {name}
+                      </p>
+                    )}
+                    <p
+                      className="truncate text-xs text-muted-foreground"
+                      title={tx.id}
                     >
-                      {tx.type === 'RECEIVE' ? (
-                        <ArrowDownLeft size={18} />
-                      ) : (
-                        <ArrowUpRight size={18} />
-                      )}
-                    </span>
-                    <div>
-                      {onSelect ? (
-                        <button
-                          className="text-button"
-                          onClick={() => onSelect?.(tx)}
-                        >
-                          {tx.description || label(tx.type)}
-                        </button>
-                      ) : (
-                        <strong>{tx.description || label(tx.type)}</strong>
-                      )}
-                      <small title={tx.id}>
-                        {label(tx.type)} · {shortId(tx.id)}
-                      </small>
-                    </div>
+                      {label(tx.type)} · {shortId(tx.id)} ·{' '}
+                      {new Date(eventDate(tx)).toLocaleTimeString('pt-BR', {
+                        timeZone: TZ,
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
                   </div>
-                </td>
-                <td>{date(tx.scheduledAt || tx.createdAt)}</td>
-                <td className="amount">{money(tx.amount)}</td>
-                <td>
-                  <Badge value={tx.status} />
-                </td>
-                <td>
-                  {onCancel && !['CANCELED', 'FAILED'].includes(tx.status) && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onCancel(tx)}
+                  <div className="ml-auto flex items-center gap-3">
+                    <span
+                      className={cn(
+                        'text-sm font-semibold tabular-nums',
+                        incoming ? 'text-primary' : 'text-foreground',
+                      )}
                     >
-                      Cancelar
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-        </tbody>
-      </table>
+                      {incoming ? '+' : '−'}{' '}
+                      {hideAmounts ? HIDDEN_MONEY : money(tx.amount)}
+                    </span>
+                    <Badge value={tx.status} />
+                    {onCancel &&
+                      !['CANCELED', 'FAILED'].includes(tx.status) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onCancel(tx)}
+                        >
+                          Cancelar
+                        </Button>
+                      )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

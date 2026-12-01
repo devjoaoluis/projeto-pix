@@ -2,11 +2,11 @@ import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Send } from 'lucide-react';
+import { CheckCircle2, Send } from 'lucide-react';
 import { api } from '@/services/api';
 import { useAction } from '@/hooks/use-api';
 import { transferSchema, amountNumber } from '@/lib/validation';
-import { date, money } from '@/lib/utils';
+import { cn, date, money } from '@/lib/utils';
 import type { Transaction } from '@/types/api';
 import { buildTransferDraft, type TransferDraft } from '@/lib/transfer-draft';
 import { AccountSelect } from '@/components/account-select';
@@ -14,7 +14,9 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import {
+  CopyButton,
   Detail,
   Field,
   PageTitle,
@@ -33,6 +35,10 @@ export default function TransfersPage() {
   const previousDraft = useRef<Draft | undefined>(undefined);
   const [cancel, setCancel] = useState<Transaction>();
   const [selected, setSelected] = useState<Transaction>();
+  const [receipt, setReceipt] = useState<{
+    tx: Transaction;
+    pixKey: string;
+  }>();
   const validDates = !start || !end || start <= end;
   const query = useQuery({
     queryKey: ['transactions', account, start, end],
@@ -55,12 +61,15 @@ export default function TransfersPage() {
       const result = scheduledAt
         ? await api.schedule(account, { ...body, scheduledAt })
         : await api.transfer(account, body);
-      return 'transaction' in result ? result.transaction : result;
+      return {
+        tx: 'transaction' in result ? result.transaction : result,
+        pixKey: v.pixKey,
+      };
     },
-    (transaction) => {
+    (done) => {
       setDraft(undefined);
       setOpen(false);
-      setSelected(transaction);
+      setReceipt(done);
       previousDraft.current = undefined;
       form.reset();
     },
@@ -84,7 +93,7 @@ export default function TransfersPage() {
         }
       />
       <Card>
-        <div className="toolbar filters">
+        <div className="grid gap-3 p-4 sm:grid-cols-[minmax(0,2fr)_1fr_1fr]">
           <AccountSelect
             value={account}
             onChange={(v) => {
@@ -96,7 +105,7 @@ export default function TransfersPage() {
           />
           <Field label="De">
             {(id) => (
-              <input
+              <Input
                 id={id}
                 type="date"
                 disabled={!account}
@@ -107,7 +116,7 @@ export default function TransfersPage() {
           </Field>
           <Field label="Até">
             {(id) => (
-              <input
+              <Input
                 id={id}
                 type="date"
                 disabled={!account}
@@ -118,24 +127,36 @@ export default function TransfersPage() {
           </Field>
         </div>
         {!account && (
-          <p className="filter-hint">
-            Selecione uma conta para filtrar por período.
+          <p className="px-4 pb-3 text-sm text-muted-foreground">
+            Os campos De e Até ficam desabilitados até você escolher uma conta
+            específica.
           </p>
         )}
         {!validDates && (
-          <p className="field-error" role="alert">
+          <p className="px-4 pb-3 text-sm text-destructive" role="alert">
             A data final deve ser igual ou posterior à inicial.
           </p>
         )}
-        <div className="tabs" role="group" aria-label="Filtrar transações">
+        <div
+          className="mx-4 mb-2 inline-flex rounded-lg bg-muted p-1"
+          role="group"
+          aria-label="Filtrar transações"
+        >
           {[
             ['all', 'Todas as movimentações'],
             ['scheduled', 'Agendadas'],
           ].map(([value, text]) => (
             <button
+              type="button"
               aria-pressed={tab === value}
               key={value}
               onClick={() => setTab(value)}
+              className={cn(
+                'min-h-10 rounded-md px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                tab === value
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
             >
               {text}
             </button>
@@ -158,7 +179,7 @@ export default function TransfersPage() {
         description="Revise os dados antes de confirmar a operação."
       >
         <form
-          className="form"
+          className="grid gap-4"
           onSubmit={form.handleSubmit((v) => {
             if (v.scheduledAt && new Date(v.scheduledAt) <= new Date()) {
               form.setError('scheduledAt', {
@@ -210,7 +231,7 @@ export default function TransfersPage() {
                 error={form.formState.errors[name]?.message}
               >
                 {(id) => (
-                  <input
+                  <Input
                     id={id}
                     type={name === 'scheduledAt' ? 'datetime-local' : 'text'}
                     inputMode={name === 'amount' ? 'decimal' : undefined}
@@ -247,11 +268,11 @@ export default function TransfersPage() {
               }}
             />
             {send.isError && (
-              <p role="alert" className="field-error">
+              <p role="alert" className="text-sm text-destructive">
                 {send.error.message}
               </p>
             )}
-            <div className="dialog-actions">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button
                 variant="outline"
                 disabled={send.isPending}
@@ -281,11 +302,11 @@ export default function TransfersPage() {
           <>
             <Detail data={{ ID: cancel.id, Valor: money(cancel.amount) }} />
             {cancelAction.isError && (
-              <p className="field-error" role="alert">
+              <p className="text-sm text-destructive" role="alert">
                 {cancelAction.error.message}
               </p>
             )}
-            <div className="dialog-actions">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button
                 variant="destructive"
                 disabled={cancelAction.isPending}
@@ -293,6 +314,67 @@ export default function TransfersPage() {
               >
                 Confirmar cancelamento
               </Button>
+            </div>
+          </>
+        )}
+      </Dialog>
+      <Dialog
+        open={!!receipt}
+        onOpenChange={() => setReceipt(undefined)}
+        title={
+          receipt?.tx.status === 'SCHEDULED'
+            ? 'Transferência agendada'
+            : 'Transferência enviada'
+        }
+        description="Guarde o comprovante com o ID da operação."
+      >
+        {receipt && (
+          <>
+            <div className="flex flex-col items-center gap-2 py-2 text-center">
+              <span className="flex size-14 items-center justify-center rounded-full bg-primary/15 text-primary">
+                <CheckCircle2 size={30} aria-hidden />
+              </span>
+              <p className="text-3xl font-semibold text-foreground tabular-nums">
+                {money(receipt.tx.amount)}
+              </p>
+              <Badge value={receipt.tx.status} />
+            </div>
+            <dl className="grid gap-3 text-sm">
+              {[
+                ['Destino', receipt.pixKey],
+                [
+                  'Data e hora',
+                  date(receipt.tx.scheduledAt || receipt.tx.createdAt),
+                ],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="min-w-0 text-right break-all text-foreground">
+                    {v}
+                  </dd>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-muted-foreground">ID</dt>
+                <dd className="flex min-w-0 items-center text-right text-foreground">
+                  <span className="min-w-0 text-xs break-all">
+                    {receipt.tx.id}
+                  </span>
+                  <CopyButton value={receipt.tx.id} />
+                </dd>
+              </div>
+            </dl>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setReceipt(undefined);
+                  setOpen(true);
+                }}
+              >
+                Nova transferência
+              </Button>
+              <Button onClick={() => setReceipt(undefined)}>Fechar</Button>
             </div>
           </>
         )}
