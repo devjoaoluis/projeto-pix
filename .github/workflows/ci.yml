@@ -34,6 +34,33 @@ jobs:
       - name: Executar build da aplicação
         run: npm run build
 
+  frontend:
+    name: Painel Web (testes e build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        # jsdom/undici dos testes exige Node >= 22.15
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Executar testes do painel
+        run: npm test
+
+      - name: Build de produção do painel
+        run: npm run build
+
   integration-tests:
     name: Testes de Integração (Docker Compose)
     runs-on: ubuntu-latest
