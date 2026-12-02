@@ -9,9 +9,12 @@ import { RuleList } from './rule-list';
 
 export function FraudBlockedDialog({
   evaluation,
+  accountId,
   onClose,
 }: {
   evaluation?: FraudEvaluation;
+  /** Conta bloqueada: o link abre a análise de risco dela em Contas. */
+  accountId?: string;
   onClose: () => void;
 }) {
   return (
@@ -40,7 +43,10 @@ export function FraudBlockedDialog({
           </Card>
           <div className="flex flex-wrap justify-end gap-2 pt-2">
             <Button variant="outline" asChild>
-              <Link to="/contas" onClick={onClose}>
+              <Link
+                to={accountId ? `/contas?analise=${accountId}` : '/contas'}
+                onClick={onClose}
+              >
                 Ver análise de risco
               </Link>
             </Button>

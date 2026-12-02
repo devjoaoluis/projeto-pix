@@ -426,6 +426,7 @@ export default function TransfersPage() {
       </Dialog>
       <FraudBlockedDialog
         evaluation={blocked}
+        accountId={account}
         onClose={() => setBlocked(undefined)}
       />
       <Dialog

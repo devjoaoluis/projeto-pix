@@ -254,6 +254,7 @@ export default function DemoPage() {
       </QueryState>
       <FraudBlockedDialog
         evaluation={blocked}
+        accountId={lucasAccount?.id}
         onClose={() => setBlocked(undefined)}
       />
     </>
