@@ -1,5 +1,5 @@
 import { useAccounts, useUsers } from '@/hooks/use-api';
-import { shortId } from '@/lib/utils';
+import { money, shortId } from '@/lib/utils';
 import { Select } from '@/components/ui/input';
 
 export function AccountSelect({
@@ -40,10 +40,10 @@ export function AccountSelect({
                 : 'Selecione uma conta'}
         </option>
         {accounts.data?.map((account) => (
-          <option key={account.id} value={account.id}>
+          <option key={account.id} value={account.id} title={account.id}>
             {users.data?.find((u) => u.id === account.userId)?.name ||
               shortId(account.userId)}{' '}
-            · {shortId(account.id)}
+            — saldo {money(account.balance)}
           </option>
         ))}
       </Select>

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
@@ -9,6 +8,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '@/services/api';
+import { useSelectedAccount } from '@/hooks/use-selected-account';
 import { cn, date, shortId, money } from '@/lib/utils';
 import { AccountSelect } from '@/components/account-select';
 import { Card } from '@/components/ui/card';
@@ -39,7 +39,7 @@ const kinds: Record<string, { icon: LucideIcon; tone: string; title: string }> =
   };
 
 export default function NotificationsPage() {
-  const [account, setAccount] = useState('');
+  const [account, setAccount] = useSelectedAccount();
   const query = useQuery({
     queryKey: ['notifications', account],
     queryFn: () => api.notifications(account),

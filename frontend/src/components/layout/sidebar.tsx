@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { DemoChecklist } from '@/components/demo/demo-checklist';
 
 export const navigation: { path: string; title: string; icon: LucideIcon }[] = [
   { path: '/', title: 'Visão geral', icon: LayoutDashboard },
@@ -95,6 +96,7 @@ function SidebarContent({
           </NavLink>
         ))}
       </nav>
+      <DemoChecklist onNavigate={onNavigate} />
       <div className="flex items-center justify-between gap-2 border-t border-sidebar-border p-4">
         <div className="min-w-0">
           <strong className="block truncate text-sm text-foreground">

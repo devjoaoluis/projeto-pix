@@ -9,6 +9,7 @@ import {
   Send,
   KeyRound,
   QrCode,
+  ShieldAlert,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useAccounts, useUsers } from '@/hooks/use-api';
@@ -71,6 +72,11 @@ export default function Dashboard() {
             <Button asChild variant="outline">
               <Link to="/chaves">
                 <KeyRound /> Chaves
+              </Link>
+            </Button>
+            <Button asChild variant="ghost">
+              <Link to="/demonstracao">
+                <ShieldAlert /> Cena de fraude
               </Link>
             </Button>
           </div>

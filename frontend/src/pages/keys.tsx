@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { KeyRound, Plus, Shuffle } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { ArrowLeftRight, KeyRound, Plus, Shuffle } from 'lucide-react';
 import { api } from '@/services/api';
 import { useAction } from '@/hooks/use-api';
+import { useSelectedAccount } from '@/hooks/use-selected-account';
 import type { PixKey } from '@/types/api';
 import { AccountSelect } from '@/components/account-select';
 import { Button } from '@/components/ui/button';
@@ -21,7 +24,9 @@ import {
 } from '@/components/shared';
 
 export default function KeysPage() {
-  const [account, setAccount] = useState('');
+  const [account, setAccount] = useSelectedAccount();
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
   const [target, setTarget] = useState('');
@@ -35,13 +40,25 @@ export default function KeysPage() {
     queryFn: () => api.keys(account),
     enabled: !!account,
   });
-  const create = useAction(
-    (random: boolean) => api.createKey(account, random ? undefined : value),
-    () => {
+  const transferTo = (key: string) =>
+    `/transferencias?novo=1&chave=${encodeURIComponent(key)}&conta=${account}`;
+  const create = useMutation({
+    mutationFn: (random: boolean) =>
+      api.createKey(account, random ? undefined : value),
+    onSuccess: async (created) => {
       setOpen(false);
       setValue('');
+      toast.success(`Chave criada: ${created.key}`, {
+        action: {
+          label: 'Transferir para esta chave',
+          onClick: () => navigate(transferTo(created.key)),
+        },
+        duration: 10000,
+      });
+      await client.invalidateQueries();
     },
-  );
+    onError: (error: Error) => toast.error(error.message, { duration: 8000 }),
+  });
   const action = useAction(
     async () => {
       if (!op) return;
@@ -137,6 +154,14 @@ export default function KeysPage() {
                       <TableCell>{k.suspendedReason || '—'}</TableCell>
                     )}
                     <TableCell className="text-right">
+                      {k.status === 'ACTIVE' && (
+                        <Button asChild variant="ghost" size="sm">
+                          <Link to={transferTo(k.key)}>
+                            <ArrowLeftRight aria-hidden /> Transferir para esta
+                            chave
+                          </Link>
+                        </Button>
+                      )}
                       <ActionMenu
                         items={[
                           {
