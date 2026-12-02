@@ -1,13 +1,19 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckCircle2, Send } from 'lucide-react';
+import { CheckCircle2, Send, TriangleAlert } from 'lucide-react';
 import { api } from '@/services/api';
 import { useAction } from '@/hooks/use-api';
 import { transferSchema, amountNumber } from '@/lib/validation';
 import { cn, date, money } from '@/lib/utils';
-import type { Transaction } from '@/types/api';
+import type { FraudEvaluation, Transaction } from '@/types/api';
+import { saveLastFraud } from '@/lib/fraud';
+import { useSelectedAccount } from '@/hooks/use-selected-account';
+import { FraudBlockedDialog } from '@/components/fraud/fraud-blocked-dialog';
+import { RiskMeter } from '@/components/fraud/risk-meter';
+import { RuleList } from '@/components/fraud/rule-list';
 import { buildTransferDraft, type TransferDraft } from '@/lib/transfer-draft';
 import { AccountSelect } from '@/components/account-select';
 import { Button } from '@/components/ui/button';
@@ -26,7 +32,9 @@ import {
 } from '@/components/shared';
 type Draft = TransferDraft;
 export default function TransfersPage() {
-  const [account, setAccount] = useState('');
+  const [account, setAccount] = useSelectedAccount();
+  const [params, setParams] = useSearchParams();
+  const [blocked, setBlocked] = useState<FraudEvaluation>();
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [tab, setTab] = useState('all');
@@ -38,6 +46,7 @@ export default function TransfersPage() {
   const [receipt, setReceipt] = useState<{
     tx: Transaction;
     pixKey: string;
+    fraud?: FraudEvaluation | null;
   }>();
   const validDates = !start || !end || start <= end;
   const query = useQuery({
@@ -61,19 +70,42 @@ export default function TransfersPage() {
       const result = scheduledAt
         ? await api.schedule(account, { ...body, scheduledAt })
         : await api.transfer(account, body);
+      // Agendamento devolve só a transação; envio imediato traz a avaliação de fraude.
+      const fraud = 'fraudEvaluation' in result ? result.fraudEvaluation : null;
+      if (fraud) saveLastFraud(account, fraud);
       return {
         tx: 'transaction' in result ? result.transaction : result,
         pixKey: v.pixKey,
+        fraud,
       };
     },
     (done) => {
       setDraft(undefined);
       setOpen(false);
-      setReceipt(done);
+      if (done.fraud?.blocked) setBlocked(done.fraud);
+      else setReceipt(done);
       previousDraft.current = undefined;
       form.reset();
     },
   );
+  function openForm() {
+    if (!form.getValues('account') && account)
+      form.setValue('account', account);
+    setOpen(true);
+  }
+  // Link /transferencias?novo=1&chave=...&conta=...: abre o form preenchido e limpa a URL.
+  useEffect(() => {
+    if (params.get('novo') !== '1') return;
+    const chave = params.get('chave');
+    const conta = params.get('conta');
+    if (chave) form.setValue('pixKey', chave);
+    if (conta) {
+      form.setValue('account', conta);
+      setAccount(conta);
+    } else if (account) form.setValue('account', account);
+    setOpen(true);
+    setParams({}, { replace: true });
+  }, [params, setParams, form, account, setAccount]);
   const cancelAction = useAction(
     (id: string) => api.cancel(id),
     () => setCancel(undefined),
@@ -87,7 +119,7 @@ export default function TransfersPage() {
         title="Transferências"
         description="Envie Pix e acompanhe cada movimentação."
         action={
-          <Button onClick={() => setOpen(true)}>
+          <Button onClick={openForm}>
             <Send size={16} /> Enviar Pix
           </Button>
         }
@@ -210,9 +242,10 @@ export default function TransfersPage() {
                 id={id}
                 error={form.formState.errors.account?.message}
                 value={form.watch('account')}
-                onChange={(v) =>
-                  form.setValue('account', v, { shouldValidate: true })
-                }
+                onChange={(v) => {
+                  form.setValue('account', v, { shouldValidate: true });
+                  if (v) setAccount(v);
+                }}
               />
             )}
           </Field>
@@ -269,7 +302,9 @@ export default function TransfersPage() {
             />
             {send.isError && (
               <p role="alert" className="text-sm text-destructive">
-                {send.error.message}
+                {/bloquead/i.test(send.error.message)
+                  ? `A conta de origem está bloqueada e não pode enviar Pix. Contas bloqueadas por suspeita de fraude só são liberadas pela análise de segurança. (${send.error.message})`
+                  : send.error.message}
               </p>
             )}
             <div className="flex flex-wrap justify-end gap-2 pt-2">
@@ -339,6 +374,16 @@ export default function TransfersPage() {
               </p>
               <Badge value={receipt.tx.status} />
             </div>
+            {receipt.fraud && receipt.fraud.score > 0 && (
+              <div className="grid gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+                <p className="flex items-center gap-2 text-sm font-medium text-warning">
+                  <TriangleAlert size={16} aria-hidden /> Esta transferência
+                  acendeu um alerta de risco
+                </p>
+                <RiskMeter score={receipt.fraud.score} />
+                <RuleList rules={receipt.fraud.triggeredRules} />
+              </div>
+            )}
             <dl className="grid gap-3 text-sm">
               {[
                 ['Destino', receipt.pixKey],
@@ -369,7 +414,7 @@ export default function TransfersPage() {
                 variant="outline"
                 onClick={() => {
                   setReceipt(undefined);
-                  setOpen(true);
+                  openForm();
                 }}
               >
                 Nova transferência
@@ -379,6 +424,10 @@ export default function TransfersPage() {
           </>
         )}
       </Dialog>
+      <FraudBlockedDialog
+        evaluation={blocked}
+        onClose={() => setBlocked(undefined)}
+      />
       <Dialog
         open={!!selected}
         onOpenChange={() => setSelected(undefined)}

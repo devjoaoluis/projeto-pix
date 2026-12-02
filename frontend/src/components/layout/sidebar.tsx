@@ -11,6 +11,7 @@ import {
   Bell,
   FileChartColumn,
   Zap,
+  ShieldAlert,
   LogOut,
   type LucideIcon,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ export const navigation: { path: string; title: string; icon: LucideIcon }[] = [
   { path: '/cobrancas', title: 'Cobranças', icon: QrCode },
   { path: '/notificacoes', title: 'Notificações', icon: Bell },
   { path: '/relatorios', title: 'Relatórios', icon: FileChartColumn },
+  { path: '/demonstracao', title: 'Demonstração', icon: ShieldAlert },
 ];
 
 const DESKTOP = '(min-width: 1024px)';

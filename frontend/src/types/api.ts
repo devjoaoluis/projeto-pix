@@ -71,3 +71,13 @@ export interface TransferInput {
   description?: string;
   idempotencyKey: string;
 }
+export interface FraudEvaluation {
+  score: number;
+  triggeredRules: string[];
+  blocked: boolean;
+}
+export interface TransferResult {
+  transaction: Transaction;
+  notifications?: unknown;
+  fraudEvaluation?: FraudEvaluation | null;
+}

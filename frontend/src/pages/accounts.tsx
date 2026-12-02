@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, ShieldAlert } from 'lucide-react';
 import { useAction, useLookup, useAccounts, useUsers } from '@/hooks/use-api';
 import { api } from '@/services/api';
 import type { Account } from '@/types/api';
 import { money, shortId, date } from '@/lib/utils';
 import { amountSchema, amountNumber } from '@/lib/validation';
+import { FRAUD_RULES, loadLastFraud } from '@/lib/fraud';
+import { RiskMeter } from '@/components/fraud/risk-meter';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
@@ -28,6 +30,9 @@ import {
   Submit,
 } from '@/components/shared';
 
+const isFraud = (a: Account) =>
+  a.status === 'BLOCKED' && a.blockedReason === 'SUSPECTED_FRAUD';
+
 type Operation = { account: Account; action: string; title: string };
 
 export default function AccountsPage() {
@@ -40,6 +45,7 @@ export default function AccountsPage() {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<Account>();
+  const [risk, setRisk] = useState<Account>();
   const create = useAction(api.createAccount, () => setOpen(false));
   const lookup = useLookup(async (id: string) => {
     const [account, balance] = await Promise.all([
@@ -52,6 +58,7 @@ export default function AccountsPage() {
     async () => {
       if (!op) return;
       if (op.action === 'delete') return api.removeAccount(op.account.id);
+      if (op.action === 'block-fraud') return api.blockFraud(op.account.id);
       return api.accountAction(
         op.account.id,
         op.action,
@@ -151,7 +158,14 @@ export default function AccountsPage() {
                     {a.dailyLimit === null ? 'Sem limite' : money(a.dailyLimit)}
                   </TableCell>
                   <TableCell>
-                    <Badge value={a.status} />
+                    {isFraud(a) ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-destructive/15 px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-destructive">
+                        <ShieldAlert className="size-3.5" aria-hidden />
+                        Bloqueada · suspeita de fraude
+                      </span>
+                    ) : (
+                      <Badge value={a.status} />
+                    )}
                   </TableCell>
                   <TableCell className="text-right">
                     <ActionMenu
@@ -170,17 +184,40 @@ export default function AccountsPage() {
                           action: () =>
                             choose(a, 'daily-limit', 'Alterar limite diário'),
                         },
-                        a.status === 'ACTIVE'
-                          ? {
-                              label: 'Bloquear conta',
-                              action: () =>
-                                choose(a, 'block', 'Bloquear conta'),
-                            }
-                          : {
-                              label: 'Ativar conta',
-                              action: () =>
-                                choose(a, 'activate', 'Ativar conta'),
-                            },
+                        ...(isFraud(a)
+                          ? [
+                              {
+                                label: 'Ver análise de risco',
+                                action: () => setRisk(a),
+                              },
+                            ]
+                          : [
+                              a.status === 'ACTIVE'
+                                ? {
+                                    label: 'Bloquear conta',
+                                    action: () =>
+                                      choose(a, 'block', 'Bloquear conta'),
+                                  }
+                                : {
+                                    label: 'Ativar conta',
+                                    action: () =>
+                                      choose(a, 'activate', 'Ativar conta'),
+                                  },
+                            ]),
+                        ...(a.status === 'ACTIVE'
+                          ? [
+                              {
+                                label: 'Bloquear por fraude',
+                                danger: true,
+                                action: () =>
+                                  choose(
+                                    a,
+                                    'block-fraud',
+                                    'Bloquear por fraude',
+                                  ),
+                              },
+                            ]
+                          : []),
                         {
                           label: 'Remover conta',
                           danger: true,
@@ -247,7 +284,11 @@ export default function AccountsPage() {
           if (!action.isPending && !v) setOp(undefined);
         }}
         title={op?.title || ''}
-        description={`Confirme a alteração da conta ${shortId(op?.account.id)}. A operação será enviada à API.`}
+        description={
+          op?.action === 'block-fraud'
+            ? `Bloquear a conta ${shortId(op.account.id)} por suspeita de fraude é irreversível na demonstração: ela não poderá ser reativada.`
+            : `Confirme a alteração da conta ${shortId(op?.account.id)}. A operação será enviada à API.`
+        }
       >
         <form
           className="grid gap-4"
@@ -301,6 +342,14 @@ export default function AccountsPage() {
         </form>
       </Dialog>
       <Dialog
+        open={!!risk}
+        onOpenChange={() => setRisk(undefined)}
+        title="Análise de risco"
+        description="As 9 regras de fraude avaliadas a cada transferência. Com 70 pontos ou mais, a conta é bloqueada."
+      >
+        {risk && <RiskAnalysis account={risk} />}
+      </Dialog>
+      <Dialog
         open={!!selected}
         onOpenChange={() => setSelected(undefined)}
         title="Detalhes da conta"
@@ -323,5 +372,63 @@ export default function AccountsPage() {
         )}
       </Dialog>
     </>
+  );
+}
+
+function RiskAnalysis({ account }: { account: Account }) {
+  const last = loadLastFraud(account.id);
+  const hit = new Set(last?.triggeredRules);
+  return (
+    <div className="grid gap-4">
+      <Detail
+        data={{
+          Status: isFraud(account) ? (
+            'Bloqueada · suspeita de fraude'
+          ) : (
+            <Badge value={account.status} />
+          ),
+          'Motivo do bloqueio': account.blockedReason,
+          'Bloqueada em': date(account.blockedAt),
+        }}
+      />
+      {last ? (
+        <RiskMeter score={last.score} />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Sem avaliação salva neste navegador: as regras disparadas não são
+          destacadas.
+        </p>
+      )}
+      <Table>
+        <thead>
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Regra</TableHead>
+            <TableHead>O que detecta</TableHead>
+            <TableHead className="text-right">Peso</TableHead>
+          </TableRow>
+        </thead>
+        <tbody>
+          {Object.entries(FRAUD_RULES).map(([code, r]) => (
+            <TableRow
+              key={code}
+              className={hit.has(code) ? 'bg-destructive/10' : undefined}
+            >
+              <TableCell className="font-medium">
+                {r.name}
+                {hit.has(code) && (
+                  <span className="ml-2 text-xs text-destructive">
+                    disparada
+                  </span>
+                )}
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                {r.description}
+              </TableCell>
+              <TableCell className={amountClass}>+{r.weight}</TableCell>
+            </TableRow>
+          ))}
+        </tbody>
+      </Table>
+    </div>
   );
 }

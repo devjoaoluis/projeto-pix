@@ -3,6 +3,7 @@ import { Route, Routes, Link, useLocation } from 'react-router-dom';
 import { useQueryClient, useIsFetching } from '@tanstack/react-query';
 import { Bell, Menu, RefreshCw } from 'lucide-react';
 import Dashboard from '@/pages/dashboard';
+import DemoPage from '@/pages/demo';
 import UsersPage from '@/pages/users';
 import AccountsPage from '@/pages/accounts';
 import KeysPage from '@/pages/keys';
@@ -91,6 +92,7 @@ export default function App() {
             <Route path="/cobrancas" element={<ChargesPage />} />
             <Route path="/notificacoes" element={<NotificationsPage />} />
             <Route path="/relatorios" element={<ReportsPage />} />
+            <Route path="/demonstracao" element={<DemoPage />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
