@@ -42,16 +42,25 @@ export function DemoChecklist({ onNavigate }: { onNavigate?: () => void }) {
     queryKey: ['transactions'],
     queryFn: () => api.transactions(),
   });
+  // Uma requisição por conta e por usuário: só com o painel aberto e sem refazer a cada foco,
+  // senão o painel inteiro esbarra no rate limit da API (120 req/min por IP).
+  const fanOut = {
+    enabled: open,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  } as const;
   const keys = useQueries({
     queries: (accounts.data ?? []).map((a) => ({
       queryKey: ['keys', a.id],
       queryFn: () => api.keys(a.id),
+      ...fanOut,
     })),
   });
   const reports = useQueries({
     queries: (users.data ?? []).map((u) => ({
       queryKey: ['reports', u.id],
       queryFn: () => api.reports(u.id),
+      ...fanOut,
     })),
   });
 
