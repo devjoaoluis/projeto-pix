@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Plus, ShieldAlert } from 'lucide-react';
 import { useAction, useLookup, useAccounts, useUsers } from '@/hooks/use-api';
 import { api } from '@/services/api';
@@ -46,6 +47,15 @@ export default function AccountsPage() {
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<Account>();
   const [risk, setRisk] = useState<Account>();
+  // Link do alerta de fraude: /contas?analise=<id> abre a análise daquela conta.
+  const [params, setParams] = useSearchParams();
+  const analise = params.get('analise');
+  useEffect(() => {
+    const found = analise && query.data?.find((a) => a.id === analise);
+    if (!found) return;
+    setRisk(found);
+    setParams({}, { replace: true });
+  }, [analise, query.data, setParams]);
   const create = useAction(api.createAccount, () => setOpen(false));
   const lookup = useLookup(async (id: string) => {
     const [account, balance] = await Promise.all([
