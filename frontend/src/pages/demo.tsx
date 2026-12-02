@@ -10,7 +10,7 @@ import {
 import { api, ApiError } from '@/services/api';
 import { useAccounts, useUsers } from '@/hooks/use-api';
 import { saveLastFraud } from '@/lib/fraud';
-import { money, shortId } from '@/lib/utils';
+import { money, shortId, uuid } from '@/lib/utils';
 import type { FraudEvaluation } from '@/types/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -105,7 +105,7 @@ export default function DemoPage() {
             pixKey: target,
             amount: i === 5 ? 10 : 1,
             description: 'Cena de fraude',
-            idempotencyKey: crypto.randomUUID(),
+            idempotencyKey: uuid(),
           });
           last = result.fraudEvaluation ?? null;
           if (last) saveLastFraud(lucasAccount.id, last);
