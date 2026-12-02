@@ -11,7 +11,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
-import { api } from '@/services/api';
+import { api, setToken } from '@/services/api';
 import UsersPage from './users';
 import AccountsPage from './accounts';
 import KeysPage from './keys';
@@ -138,7 +138,7 @@ async function selectAccount() {
 
 describe('funcionalidades disponíveis nas telas', () => {
   it.each([
-    ['/', 'Tudo sob controle.'],
+    ['/', 'Visão geral'],
     ['/usuarios', 'Usuários'],
     ['/contas', 'Contas bancárias'],
     ['/chaves', 'Chaves Pix'],
@@ -146,9 +146,11 @@ describe('funcionalidades disponíveis nas telas', () => {
     ['/cobrancas', 'Cobranças Pix'],
     ['/notificacoes', 'Notificações'],
     ['/relatorios', 'Relatórios'],
+    ['/demonstracao', 'Cena de fraude'],
   ])(
-    'rota %s abre a tela e mantém as oito áreas na navegação',
+    'rota %s abre a tela e mantém as nove áreas na navegação',
     async (path, title) => {
+      setToken('token-de-teste'); // sem token o App mostra só o login
       render(
         <QueryClientProvider client={client}>
           <MemoryRouter initialEntries={[path]}>
@@ -156,12 +158,12 @@ describe('funcionalidades disponíveis nas telas', () => {
           </MemoryRouter>
         </QueryClientProvider>,
       );
-      expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: title })).toBeTruthy();
       expect(
         within(
           screen.getByRole('navigation', { name: 'Navegação principal' }),
         ).getAllByRole('link'),
-      ).toHaveLength(8);
+      ).toHaveLength(9);
     },
   );
   it('visão geral mostra o saldo retornado e os atalhos', async () => {
@@ -251,6 +253,10 @@ describe('funcionalidades disponíveis nas telas', () => {
     ['Ativar conta', 'activate'],
   ] as const)('contas pede confirmação para %s', async (label, action) => {
     vi.mocked(api.accountAction).mockResolvedValue(account);
+    if (action === 'activate')
+      vi.mocked(api.accounts).mockResolvedValue([
+        { ...account, status: 'BLOCKED' },
+      ]);
     mount(<AccountsPage />);
     await menu(label);
     expect(api.accountAction).not.toHaveBeenCalled();

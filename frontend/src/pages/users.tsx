@@ -10,6 +10,8 @@ import { cpfMask, phoneMask, digits, date } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import {
   Detail,
   Field,
@@ -18,6 +20,7 @@ import {
   SearchInput,
   Submit,
 } from '@/components/shared';
+
 export default function UsersPage() {
   const query = useUsers();
   const [search, setSearch] = useState('');
@@ -52,58 +55,85 @@ export default function UsersPage() {
         }
       />
       <Card>
-        <div className="toolbar">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Buscar por nome, CPF, e-mail ou ID"
           />
-          <span className="muted">{items.length} usuários</span>
+          <span className="text-sm text-muted-foreground">
+            {items.length} usuários
+          </span>
         </div>
-        <QueryState query={query} empty={!items.length}>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Usuário</th>
-                  <th>CPF</th>
-                  <th>Contato</th>
-                  <th>Cadastro</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <div className="cell-main">
-                        <span className="avatar">
-                          {u.name.slice(0, 2).toUpperCase()}
-                        </span>
-                        <strong>{u.name}</strong>
-                      </div>
-                    </td>
-                    <td>{cpfMask(u.cpf)}</td>
-                    <td>
-                      {u.email}
-                      <small>{phoneMask(u.phone)}</small>
-                    </td>
-                    <td>{date(u.createdAt)}</td>
-                    <td>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={lookup.isPending}
-                        onClick={() => lookup.mutate(u.id)}
+        <QueryState
+          query={query}
+          empty={!items.length}
+          emptyTitle={
+            search ? 'Nenhum usuário encontrado' : 'Nenhum usuário ainda'
+          }
+          emptyDescription={
+            search
+              ? 'Tente buscar por outro nome, CPF, e-mail ou ID.'
+              : 'Cadastre o primeiro usuário para criar contas e chaves Pix.'
+          }
+          emptyAction={
+            !search && (
+              <Button onClick={() => setOpen(true)}>
+                <Plus size={17} /> Novo usuário
+              </Button>
+            )
+          }
+        >
+          <Table>
+            <thead>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Usuário</TableHead>
+                <TableHead>CPF</TableHead>
+                <TableHead>Contato</TableHead>
+                <TableHead>Cadastro</TableHead>
+                <TableHead>
+                  <span className="sr-only">Ações</span>
+                </TableHead>
+              </TableRow>
+            </thead>
+            <tbody>
+              {items.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell>
+                    <div className="flex items-center gap-3">
+                      <span
+                        aria-hidden
+                        className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary"
                       >
-                        Ver detalhes
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        {u.name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <strong className="font-medium">{u.name}</strong>
+                    </div>
+                  </TableCell>
+                  <TableCell className="tabular-nums">
+                    {cpfMask(u.cpf)}
+                  </TableCell>
+                  <TableCell>
+                    <div>{u.email}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {phoneMask(u.phone)}
+                    </div>
+                  </TableCell>
+                  <TableCell>{date(u.createdAt)}</TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={lookup.isPending}
+                      onClick={() => lookup.mutate(u.id)}
+                    >
+                      Ver detalhes
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </tbody>
+          </Table>
         </QueryState>
       </Card>
       <Dialog open={open} onOpenChange={setOpen} title="Novo usuário">
@@ -111,7 +141,7 @@ export default function UsersPage() {
           onSubmit={form.handleSubmit((v) =>
             create.mutate({ ...v, cpf: digits(v.cpf), phone: digits(v.phone) }),
           )}
-          className="form"
+          className="grid gap-4"
         >
           {(['name', 'cpf', 'email', 'phone'] as const).map((name) => (
             <Field
@@ -127,7 +157,7 @@ export default function UsersPage() {
               error={form.formState.errors[name]?.message}
             >
               {(id) => (
-                <input
+                <Input
                   id={id}
                   type={name === 'email' ? 'email' : 'text'}
                   autoComplete={
@@ -150,11 +180,11 @@ export default function UsersPage() {
             </Field>
           ))}
           {create.isError && (
-            <p className="field-error" role="alert">
+            <p className="text-sm text-destructive" role="alert">
               {create.error.message}
             </p>
           )}
-          <div className="dialog-actions">
+          <div className="flex justify-end gap-2">
             <Submit pending={create.isPending}>Cadastrar usuário</Submit>
           </div>
         </form>

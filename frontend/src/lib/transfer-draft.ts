@@ -1,4 +1,5 @@
 import type { TransferInput } from '@/types/api';
+import { uuid } from '@/lib/utils';
 export type TransferDraft = TransferInput & {
   account: string;
   scheduledAt: string;
@@ -17,6 +18,6 @@ export function buildTransferDraft(
     );
   return {
     ...details,
-    idempotencyKey: unchanged ? previous.idempotencyKey : crypto.randomUUID(),
+    idempotencyKey: unchanged ? previous.idempotencyKey : uuid(),
   };
 }

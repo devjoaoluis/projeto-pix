@@ -7,6 +7,7 @@ import type {
   Report,
   ReportResult,
   TransferInput,
+  TransferResult,
 } from '@/types/api';
 const TOKEN_KEY = 'pix_token';
 export const AUTH_EVENT = 'pix:logout';
@@ -156,13 +157,15 @@ export const api = {
     );
   },
   transfer: (account: string, body: TransferInput) =>
-    request<Transaction | { transaction: Transaction }>(
+    request<TransferResult>(
       `/pix/transactions/${account}/transfer`,
       'POST',
       body,
     ),
   schedule: (account: string, body: TransferInput & { scheduledAt: string }) =>
     request<Transaction>(`/pix/transactions/${account}/schedule`, 'POST', body),
+  blockFraud: (id: string) =>
+    request<Account>(`/bank-accounts/${id}/block-fraud`, 'PATCH', {}),
   cancel: (id: string) => request(`/pix/transactions/${id}/cancel`, 'PATCH'),
   charge: (body: {
     bankAccountId: string;
