@@ -14,9 +14,11 @@ import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
 import { Badge, label } from './ui/badge';
 import type { Transaction } from '@/types/api';
-import { date, money, shortId } from '@/lib/utils';
+import { cn, money, shortId } from '@/lib/utils';
+import { fieldClass } from './ui/input';
+import { HIDDEN_MONEY } from '@/hooks/use-hide-amounts';
 export function PageTitle({
-  eyebrow = 'PROJETO PIX',
+  eyebrow,
   title,
   description,
   action,
@@ -27,11 +29,15 @@ export function PageTitle({
   action?: ReactNode;
 }) {
   return (
-    <div className="page-title">
-      <div>
-        <p className="eyebrow">{eyebrow}</p>
-        <h1>{title}</h1>
-        <p className="muted">{description}</p>
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="grid gap-1">
+        {eyebrow && (
+          <p className="text-sm font-medium text-primary">{eyebrow}</p>
+        )}
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          {title}
+        </h1>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       {action}
     </div>
@@ -40,26 +46,39 @@ export function PageTitle({
 export function QueryState({
   query,
   empty,
+  emptyTitle = 'Nenhum registro encontrado',
+  emptyDescription = 'Os registros aparecerão aqui assim que estiverem disponíveis.',
+  emptyAction,
   children,
 }: {
   query: Pick<UseQueryResult, 'isPending' | 'isError' | 'error' | 'refetch'>;
   empty?: boolean;
+  emptyTitle?: string;
+  emptyDescription?: string;
+  emptyAction?: ReactNode;
   children: ReactNode;
 }) {
   if (query.isPending)
     return (
-      <div className="skeletons" aria-label="Carregando" role="status">
+      <div className="grid gap-3 p-4" aria-label="Carregando" role="status">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="skeleton" />
+          <div key={i} className="h-10 animate-pulse rounded-md bg-muted" />
         ))}
       </div>
     );
   if (query.isError)
     return (
-      <div className="empty error" role="alert">
-        <AlertCircle />
-        <strong>Não foi possível carregar os dados</strong>
-        <p>{query.error?.message}</p>
+      <div
+        className="flex flex-col items-center gap-2 px-6 py-10 text-center"
+        role="alert"
+      >
+        <AlertCircle className="size-8 text-destructive" />
+        <strong className="text-foreground">
+          Não foi possível carregar os dados
+        </strong>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          {query.error?.message}
+        </p>
         <Button variant="outline" onClick={() => void query.refetch()}>
           Tentar novamente
         </Button>
@@ -67,10 +86,15 @@ export function QueryState({
     );
   if (empty)
     return (
-      <div className="empty">
-        <Inbox />
-        <strong>Nenhum registro encontrado</strong>
-        <p>Os registros aparecerão aqui assim que estiverem disponíveis.</p>
+      <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+        <div className="mb-1 rounded-full bg-muted p-3">
+          <Inbox className="size-6 text-muted-foreground" />
+        </div>
+        <strong className="text-foreground">{emptyTitle}</strong>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          {emptyDescription}
+        </p>
+        {emptyAction && <div className="mt-2">{emptyAction}</div>}
       </div>
     );
   return <>{children}</>;
@@ -86,11 +110,13 @@ export function Field({
 }) {
   const id = useId();
   return (
-    <div className="field">
-      <label htmlFor={id}>{text}</label>
+    <div className="grid gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium text-foreground">
+        {text}
+      </label>
       {children(id)}
       {error && (
-        <p className="field-error" id={`${id}-error`} role="alert">
+        <p className="text-xs text-destructive" id={`${id}-error`} role="alert">
           {error}
         </p>
       )}
@@ -107,13 +133,17 @@ export function SearchInput({
   placeholder: string;
 }) {
   return (
-    <div className="search">
-      <Search size={17} />
+    <div className="relative w-full max-w-sm">
+      <Search
+        size={16}
+        className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+      />
       <input
         aria-label={placeholder}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        className={cn(fieldClass, 'h-10 pl-9')}
       />
     </div>
   );
@@ -127,7 +157,7 @@ export function Submit({
 }) {
   return (
     <Button type="submit" disabled={pending}>
-      {pending && <LoaderCircle className="spin" size={16} />}{' '}
+      {pending && <LoaderCircle className="animate-spin" size={16} />}{' '}
       {pending ? 'Processando…' : children}
     </Button>
   );
@@ -180,7 +210,7 @@ export function Confirm({
         title={title}
         description={description}
       >
-        <div className="dialog-actions">
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
           <Button
             variant="outline"
             disabled={busy}
@@ -210,92 +240,138 @@ export function Confirm({
     </>
   );
 }
+const TZ = 'America/Sao_Paulo';
+const eventDate = (tx: Transaction) => tx.scheduledAt || tx.createdAt;
+const dayKey = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: TZ });
+function dayTitle(key: string, d: Date) {
+  const now = Date.now();
+  if (key === dayKey(new Date(now))) return 'Hoje';
+  if (key === dayKey(new Date(now - 86_400_000))) return 'Ontem';
+  return d.toLocaleDateString('pt-BR', {
+    timeZone: TZ,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
 export function TransactionTable({
   items,
   onCancel,
   onSelect,
+  hideAmounts = false,
 }: {
   items: Transaction[];
   onCancel?: (tx: Transaction) => void;
   onSelect?: (tx: Transaction) => void;
+  hideAmounts?: boolean;
 }) {
+  const groups: { key: string; title: string; txs: Transaction[] }[] = [];
+  [...items]
+    .sort((a, b) => eventDate(b).localeCompare(eventDate(a)))
+    .forEach((tx) => {
+      const d = new Date(eventDate(tx));
+      const key = dayKey(d);
+      const last = groups[groups.length - 1];
+      if (last?.key === key) last.txs.push(tx);
+      else groups.push({ key, title: dayTitle(key, d), txs: [tx] });
+    });
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Operação</th>
-            <th>Data e horário</th>
-            <th>Valor</th>
-            <th>Status</th>
-            <th>
-              <span className="sr-only">Ações</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {[...items]
-            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-            .map((tx) => (
-              <tr key={tx.id}>
-                <td>
-                  <div className="cell-main">
-                    <span
-                      className={`transaction-icon ${tx.type === 'RECEIVE' ? 'incoming' : ''}`}
+    <div className="grid gap-2">
+      {groups.map((group) => (
+        <section key={group.key}>
+          <h3 className="px-4 pt-3 pb-1 text-[13px] font-medium text-muted-foreground">
+            {group.title}
+          </h3>
+          <ul>
+            {group.txs.map((tx) => {
+              const incoming = tx.type === 'RECEIVE';
+              const name = tx.description || label(tx.type);
+              return (
+                <li
+                  key={tx.id}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 last:border-0 hover:bg-muted/60"
+                >
+                  <span
+                    className={cn(
+                      'flex size-10 shrink-0 items-center justify-center rounded-full',
+                      incoming
+                        ? 'bg-primary/15 text-primary'
+                        : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    {incoming ? (
+                      <ArrowDownLeft size={18} aria-hidden />
+                    ) : (
+                      <ArrowUpRight size={18} aria-hidden />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1 basis-40">
+                    {onSelect ? (
+                      <button
+                        className="block max-w-full min-h-6 truncate text-left text-sm font-medium text-foreground hover:underline"
+                        onClick={() => onSelect(tx)}
+                      >
+                        {name}
+                      </button>
+                    ) : (
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {name}
+                      </p>
+                    )}
+                    <p
+                      className="truncate text-xs text-muted-foreground"
+                      title={tx.id}
                     >
-                      {tx.type === 'RECEIVE' ? (
-                        <ArrowDownLeft size={18} />
-                      ) : (
-                        <ArrowUpRight size={18} />
-                      )}
-                    </span>
-                    <div>
-                      {onSelect ? (
-                        <button
-                          className="text-button"
-                          onClick={() => onSelect?.(tx)}
-                        >
-                          {tx.description || label(tx.type)}
-                        </button>
-                      ) : (
-                        <strong>{tx.description || label(tx.type)}</strong>
-                      )}
-                      <small title={tx.id}>
-                        {label(tx.type)} · {shortId(tx.id)}
-                      </small>
-                    </div>
+                      {label(tx.type)} · {shortId(tx.id)} ·{' '}
+                      {new Date(eventDate(tx)).toLocaleTimeString('pt-BR', {
+                        timeZone: TZ,
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
                   </div>
-                </td>
-                <td>{date(tx.scheduledAt || tx.createdAt)}</td>
-                <td className="amount">{money(tx.amount)}</td>
-                <td>
-                  <Badge value={tx.status} />
-                </td>
-                <td>
-                  {onCancel && !['CANCELED', 'FAILED'].includes(tx.status) && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onCancel(tx)}
+                  <div className="ml-auto flex items-center gap-3">
+                    <span
+                      className={cn(
+                        'text-sm font-semibold tabular-nums',
+                        incoming ? 'text-primary' : 'text-foreground',
+                      )}
                     >
-                      Cancelar
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-        </tbody>
-      </table>
+                      {incoming ? '+' : '−'}{' '}
+                      {hideAmounts ? HIDDEN_MONEY : money(tx.amount)}
+                    </span>
+                    <Badge value={tx.status} />
+                    {onCancel &&
+                      !['CANCELED', 'FAILED'].includes(tx.status) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onCancel(tx)}
+                        >
+                          Cancelar
+                        </Button>
+                      )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
 export function Detail({ data }: { data: Record<string, ReactNode> }) {
   return (
-    <dl className="details">
+    <dl className="grid divide-y divide-border rounded-lg border border-border bg-muted/40 text-sm">
       {Object.entries(data).map(([k, v]) => (
-        <div key={k}>
-          <dt>{k}</dt>
-          <dd>{v ?? '—'}</dd>
+        <div
+          key={k}
+          className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5"
+        >
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="font-medium break-all text-foreground">{v ?? '—'}</dd>
         </div>
       ))}
     </dl>

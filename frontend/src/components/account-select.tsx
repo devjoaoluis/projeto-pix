@@ -1,5 +1,7 @@
 import { useAccounts, useUsers } from '@/hooks/use-api';
-import { shortId } from '@/lib/utils';
+import { money, shortId } from '@/lib/utils';
+import { Select } from '@/components/ui/input';
+
 export function AccountSelect({
   value,
   onChange,
@@ -18,8 +20,8 @@ export function AccountSelect({
   const accounts = useAccounts();
   const users = useUsers();
   return (
-    <div className="account-picker">
-      <select
+    <div className="grid w-full gap-1.5">
+      <Select
         id={id}
         aria-label="Conta bancária"
         aria-invalid={!!error}
@@ -38,19 +40,19 @@ export function AccountSelect({
                 : 'Selecione uma conta'}
         </option>
         {accounts.data?.map((account) => (
-          <option key={account.id} value={account.id}>
+          <option key={account.id} value={account.id} title={account.id}>
             {users.data?.find((u) => u.id === account.userId)?.name ||
               shortId(account.userId)}{' '}
-            · {shortId(account.id)}
+            — saldo {money(account.balance)}
           </option>
         ))}
-      </select>
+      </Select>
       {accounts.isError && (
-        <p className="field-error" role="alert">
+        <p className="text-xs text-destructive" role="alert">
           Não foi possível consultar as contas.{' '}
           <button
             type="button"
-            className="text-button"
+            className="underline underline-offset-2"
             onClick={() => void accounts.refetch()}
           >
             Tentar novamente

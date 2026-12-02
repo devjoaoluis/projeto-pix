@@ -110,6 +110,45 @@ describe('PixService (BR Code + CRC16 & Liquidação de Cobrança) & DbModule Sh
     );
   });
 
+  it('não credita nem notifica quando a cobrança já foi liquidada por outra requisição (idempotência)', async () => {
+    const notifyMock = jest.fn();
+    const txMock = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      // UPDATE condicional por status PENDING não encontra linha: outra requisição já pagou
+      returning: jest.fn().mockResolvedValueOnce([]),
+    };
+    const dbMock = {
+      select: jest.fn(() => {
+        const chain: any = {
+          from: jest.fn(() => chain),
+          where: jest.fn(() =>
+            Promise.resolve([
+              {
+                id: 'charge-2',
+                bankAccountId: 'acc-1',
+                amount: '80.00',
+                status: PaymentStatus.PENDING,
+                type: 'PIX_CHARGE',
+              },
+            ]),
+          ),
+        };
+        return chain;
+      }),
+      transaction: jest.fn((cb: any) => cb(txMock)),
+    };
+    const service = new PixService(dbMock as any, { notify: notifyMock } as any);
+
+    await expect(service.simulateWebhookEvent('charge-2')).rejects.toThrow(
+      ConflictException,
+    );
+    // só o UPDATE da cobrança rodou; o saldo não foi tocado
+    expect(txMock.update).toHaveBeenCalledTimes(1);
+    expect(notifyMock).not.toHaveBeenCalled();
+  });
+
   it('DbModule encerra o pg.Pool de forma idempotente no onApplicationShutdown', async () => {
     const endMock = jest.fn().mockResolvedValue(undefined);
     const dbModule = new DbModule({ end: endMock } as any);
