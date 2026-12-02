@@ -5,7 +5,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '@/services/api';
-import { useAction, useLookup } from '@/hooks/use-api';
+import { toast } from 'sonner';
+import { useAccounts, useAction, useLookup, useUsers } from '@/hooks/use-api';
 import { chargeSchema, amountNumber } from '@/lib/validation';
 import type { Transaction } from '@/types/api';
 import { date, money, shortId } from '@/lib/utils';
@@ -38,6 +39,8 @@ export default function ChargesPage() {
   const [selected, setSelected] = useState<Transaction>();
   const [id, setId] = useState('');
   const client = useQueryClient();
+  const accounts = useAccounts();
+  const users = useUsers();
   const query = useQuery({
     queryKey: ['transactions'],
     queryFn: () => api.transactions(),
@@ -82,6 +85,14 @@ export default function ChargesPage() {
     const updated = await api.simulate(current.id);
     setSelected(updated);
     client.setQueryData(['charge', updated.id], updated);
+    await client.invalidateQueries({ queryKey: ['accounts'] });
+    const account = accounts.data?.find(
+      (a) => a.id === (updated.receiverAccountId ?? updated.bankAccountId),
+    );
+    const owner = users.data?.find((u) => u.id === account?.userId);
+    toast.success(
+      `Pagamento simulado: ${money(updated.amount)} creditado na conta de ${owner?.name ?? 'titular'}`,
+    );
   });
   return (
     <>
@@ -281,7 +292,7 @@ export default function ChargesPage() {
               {current.status === 'PENDING' && (
                 <Confirm
                   title="Simular pagamento"
-                  description="A API marcará esta cobrança como paga. Essa simulação não credita saldo na conta."
+                  description="A API marcará esta cobrança como paga e creditará o valor no saldo da conta recebedora. Simular duas vezes não credita duas vezes."
                   onConfirm={() => simulate.mutateAsync()}
                   trigger={<Button>Simular pagamento</Button>}
                 />
