@@ -1,6 +1,6 @@
 # 🏦 Projeto Pix API
 
-API RESTful para gerenciamento de usuários, contas bancárias, chaves Pix, transferências (instantâneas e agendadas), detecção de fraude, notificações e relatórios, desenvolvida com **NestJS**, **TypeScript**, **PostgreSQL** e **Drizzle ORM**.
+API RESTful para gerenciamento de usuários, contas bancárias, chaves Pix, transferências (instantâneas e agendadas), detecção de fraude, notificações e relatórios, desenvolvida com **NestJS**, **TypeScript**, **PostgreSQL** e **Drizzle ORM**, com um **painel web** em React para operar e demonstrar todas as funcionalidades.
 
 ---
 
@@ -14,7 +14,9 @@ API RESTful para gerenciamento de usuários, contas bancárias, chaves Pix, tran
 - **Prometheus (`prom-client`)** & **Grafana** – Exposição de métricas em `/metrics`, coleta automática via Prometheus e dashboard provisionado no Grafana.
 - **Docker** & **Docker Compose** – Build multi-stage e orquestração completa (PostgreSQL + seed + API).
 - **Terraform** – Infraestrutura como código (provider `docker`, com suporte a múltiplos ambientes).
+- **React 19**, **Vite**, **Tailwind CSS v4** e **shadcn/ui** – Painel web (tema escuro, QR Code com `qrcode.react`), servido por **nginx** no Docker Compose.
 - **Jest** & **Supertest** – Testes unitários e de integração.
+- **Vitest** & **Testing Library** – Testes do painel web.
 - **GitHub Actions** – Pipeline automatizada de CI/CD.
 
 ---
@@ -71,6 +73,12 @@ API RESTful para gerenciamento de usuários, contas bancárias, chaves Pix, tran
 - ✅ Métricas Prometheus (`GET /metrics` via `prom-client`) com métricas padrão do Node.js e métricas HTTP (`pix_api_http_requests_total`, `pix_api_http_request_duration_seconds`, `pix_api_http_requests_in_flight`)
 - ✅ Prometheus (`http://localhost:9090`) e Grafana (`http://localhost:3001`, datasource + dashboard provisionados automaticamente) integrados no Docker Compose
 
+### 🖥️ Painel web
+- ✅ Telas para usuários, contas, chaves Pix, transferências (com revisão e comprovante), cobranças (QR Code + Pix Copia e Cola), notificações e relatórios
+- ✅ Extrato agrupado por dia, saldo ocultável e conta selecionada lembrada entre as telas
+- ✅ Alerta de bloqueio por fraude com o score e as regras disparadas, e análise de risco por conta
+- ✅ Página **Demonstração**: dispara, com a API real, a sequência de transferências que leva ao bloqueio automático por suspeita de fraude
+
 ---
 
 ## 🗺️ Principais Endpoints
@@ -112,12 +120,32 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Sobe o Postgres, cria as tabelas (`db:push`), insere os dados de exemplo (`seed`) e inicia:
+Sobe o Postgres, aplica as migrations (`db:migrate`), insere os dados de demonstração (`seed`, idempotente) e inicia:
+- **Painel web:** `http://localhost:8080` (login `teste@exemplo.com` / `Teste@123`)
 - **API:** `http://localhost:3000` (`GET /health` e `GET /metrics`)
 - **Prometheus:** `http://localhost:9090` (coletando `api:3000/metrics` a cada 15s)
 - **Grafana:** `http://localhost:3001` (credenciais padrão `admin` / `admin`, com datasource Prometheus e dashboard *Projeto Pix API - Observabilidade* provisionados automaticamente)
 
 > Se você já tinha o volume antigo `projeto-pix_banco_pix_data` (de uma versão anterior do compose), rode `docker compose down -v` uma vez para recriá-lo limpo. Isso apaga os dados locais.
+
+---
+
+## 🎬 Demonstração
+
+O roteiro de ~5 minutos está em [`docs/roteiro-demo.md`](./docs/roteiro-demo.md). O seed já deixa tudo pronto:
+
+| Usuário | Login | Para quê |
+| :--- | :--- | :--- |
+| Usuário Teste (ADMIN) | `teste@exemplo.com` / `Teste@123` | Conta com R$ 1.000,00; opera o painel |
+| Maria Souza | `maria@exemplo.com` / `Maria@123` | Destinatária, com chaves e-mail e telefone |
+| Lucas Demonstração | `lucas.fraude@exemplo.com` / `Lucas@123` | Conta usada só na cena de fraude |
+| Carlos Lima | `carlos@exemplo.com` / `Carlos@123` | Sem conta, para criar ao vivo |
+
+A cena de fraude (página **Demonstração**) faz 5 transferências reais: 5 envios em 30 min (+30), valor 10× a média (+20) e chave recém-criada (+20) somam 70 pontos e bloqueiam a conta. O bloqueio por fraude é irreversível; para ensaiar de novo, recrie o banco:
+
+```bash
+docker compose down -v && docker compose up -d --build   # apaga todos os dados
+```
 
 ---
 
@@ -154,6 +182,9 @@ npm run test:integration
 
 # Testes e2e
 npm run test:e2e
+
+# Testes do painel web (Node.js 22.15+)
+cd frontend && npm test
 ```
 
 ---
@@ -184,6 +215,7 @@ Cada ambiente usa portas próprias (`envs/*.tfvars`), então `dev`, `hom` e `prd
 A pipeline definida em [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) é executada automaticamente em pushes e pull requests nas branches `main` e `develop` (além de permitir execução manual via `workflow_dispatch`):
 
 - **Testes Unitários e Build**: instala dependências (`npm ci`), roda a suíte de testes unitários (`npm test`) e compila o projeto (`npm run build`).
+- **Painel Web**: em `frontend/`, roda os testes (`npm test`, Vitest) e o build de produção (`npm run build`).
 - **Testes de Integração**: inicializa o ambiente completo via `docker compose up -d --build`, aguarda o endpoint de health check (`GET http://localhost:3000/`) responder e executa os testes de integração do fluxo antifraude (`npm run test:integration`), realizando a limpeza dos containers ao final (`docker compose down -v`).
 - **Imagem Docker**: valida a construção das imagens multi-stage (`runtime` e `build`) a partir do [`Dockerfile`](./Dockerfile).
 - **Terraform**: executa `terraform fmt -check` e `terraform validate` na pasta `infra/` (*terraform plan* fica reservado para quando houver nuvem e backend remoto configurados).
