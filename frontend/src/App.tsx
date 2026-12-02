@@ -1,23 +1,9 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Route, Routes, Link, useLocation } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Route, Routes, Link, useLocation } from 'react-router-dom';
 import { useQueryClient, useIsFetching } from '@tanstack/react-query';
-import {
-  LayoutDashboard,
-  Users,
-  Landmark,
-  KeyRound,
-  ArrowLeftRight,
-  QrCode,
-  Bell,
-  FileChartColumn,
-  Menu,
-  X,
-  RefreshCw,
-  ArrowUpRight,
-  Command,
-  LogOut,
-} from 'lucide-react';
+import { Bell, Menu, RefreshCw } from 'lucide-react';
 import Dashboard from '@/pages/dashboard';
+import DemoPage from '@/pages/demo';
 import UsersPage from '@/pages/users';
 import AccountsPage from '@/pages/accounts';
 import KeysPage from '@/pages/keys';
@@ -28,16 +14,9 @@ import ReportsPage from '@/pages/reports';
 import LoginPage from '@/pages/login';
 import { AUTH_EVENT, clearToken, getToken } from '@/services/api';
 import { Button } from '@/components/ui/button';
-const navigation = [
-  { path: '/', title: 'Visão geral', icon: LayoutDashboard },
-  { path: '/usuarios', title: 'Usuários', icon: Users },
-  { path: '/contas', title: 'Contas bancárias', icon: Landmark },
-  { path: '/chaves', title: 'Chaves Pix', icon: KeyRound },
-  { path: '/transferencias', title: 'Transferências', icon: ArrowLeftRight },
-  { path: '/cobrancas', title: 'Cobranças', icon: QrCode },
-  { path: '/notificacoes', title: 'Notificações', icon: Bell },
-  { path: '/relatorios', title: 'Relatórios', icon: FileChartColumn },
-];
+import { Sidebar, navigation } from '@/components/layout/sidebar';
+import { NotFound } from '@/components/layout/not-found';
+
 export default function App() {
   const [menu, setMenu] = useState(false);
   const location = useLocation();
@@ -49,93 +28,40 @@ export default function App() {
     window.addEventListener(AUTH_EVENT, onLogout);
     return () => window.removeEventListener(AUTH_EVENT, onLogout);
   }, []);
+  const closeMenu = useCallback((open: boolean) => setMenu(open), []);
   const logout = () => {
     clearToken();
     client.clear();
     setAuthed(false);
   };
   if (!authed) return <LoginPage onLogin={() => setAuthed(true)} />;
+  const title =
+    navigation.find((n) => n.path === location.pathname)?.title ??
+    'Página não encontrada';
   return (
-    <div className="app-shell">
+    <div className="min-h-screen">
       <a href="#content" className="skip-link">
         Ir para o conteúdo
       </a>
-      {menu && (
-        <button
-          className="sidebar-scrim"
-          aria-label="Fechar navegação"
-          onClick={() => setMenu(false)}
-        />
-      )}
-      <aside className={`sidebar ${menu ? 'is-open' : ''}`}>
-        <Link to="/" className="brand">
-          <span className="brand-symbol">
-            <Command size={25} />
-          </span>
-          <span>
-            pix<span className="brand-dot">.</span>
-            <small>PAINEL DE OPERAÇÕES</small>
-          </span>
-        </Link>
-        <button
-          className="mobile-close"
-          onClick={() => setMenu(false)}
-          aria-label="Fechar menu"
-        >
-          <X />
-        </button>
-        <p className="nav-heading">WORKSPACE</p>
-        <nav aria-label="Navegação principal">
-          {navigation.map((n, i) => (
-            <NavLink
-              key={n.path}
-              to={n.path}
-              end={n.path === '/'}
-              onClick={() => setMenu(false)}
-            >
-              <n.icon size={19} />
-              <span>{n.title}</span>
-              {i === 0 && <span className="nav-active-dot" />}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="sidebar-note">
-          <span className="live-dot" />
-          <strong>Ambiente de simulação</strong>
-          <p>Gerencie sua operação Pix com clareza e simplicidade.</p>
-          <ArrowUpRight size={20} />
-        </div>
-        <div className="sidebar-footer">
-          <span className="workspace-avatar">PX</span>
-          <div>
-            <strong>Projeto Pix</strong>
-            <small>Administração da plataforma</small>
-          </div>
-        </div>
-      </aside>
-      <div className="main-shell">
-        <header className="topbar">
-          <div>
+      <Sidebar open={menu} onOpenChange={closeMenu} onLogout={logout} />
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-background/90 px-4 backdrop-blur lg:px-8">
+          <div className="flex items-center gap-2">
             <Button
               variant="ghost"
               size="icon"
-              className="mobile-toggle"
+              className="lg:hidden"
               onClick={() => setMenu(true)}
               aria-label="Abrir navegação"
             >
-              <Menu size={21} />
+              <Menu />
             </Button>
-            <span className="breadcrumb">
-              Workspace <span>/</span>{' '}
-              <strong>
-                {navigation.find((n) => n.path === location.pathname)?.title ||
-                  'Página'}
-              </strong>
-            </span>
+            <span className="text-sm font-semibold">{title}</span>
           </div>
-          <div>
-            <span className="environment">
-              <span /> Simulação
+          <div className="flex items-center gap-1">
+            <span className="mr-2 hidden items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground sm:inline-flex">
+              <span className="size-1.5 rounded-full bg-primary" aria-hidden />
+              Simulação
             </span>
             <Button
               variant="ghost"
@@ -143,25 +69,20 @@ export default function App() {
               onClick={() => void client.invalidateQueries()}
               aria-label="Atualizar dados"
             >
-              <RefreshCw size={17} className={fetching ? 'spin' : ''} />
+              <RefreshCw className={fetching ? 'animate-spin' : ''} />
             </Button>
             <Button variant="ghost" size="icon" asChild>
               <Link to="/notificacoes" aria-label="Ver notificações">
-                <Bell size={19} />
+                <Bell />
               </Link>
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={logout}
-              aria-label="Sair"
-            >
-              <LogOut size={17} />
-            </Button>
-            <span className="header-avatar">PX</span>
           </div>
         </header>
-        <main id="content" tabIndex={-1}>
+        <main
+          id="content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-6xl px-4 py-6 outline-none sm:px-6 lg:px-10 lg:py-10"
+        >
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/usuarios" element={<UsersPage />} />
@@ -171,17 +92,8 @@ export default function App() {
             <Route path="/cobrancas" element={<ChargesPage />} />
             <Route path="/notificacoes" element={<NotificationsPage />} />
             <Route path="/relatorios" element={<ReportsPage />} />
-            <Route
-              path="*"
-              element={
-                <div className="empty">
-                  <h1>Página não encontrada</h1>
-                  <Button asChild>
-                    <Link to="/">Voltar ao início</Link>
-                  </Button>
-                </div>
-              }
-            />
+            <Route path="/demonstracao" element={<DemoPage />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
       </div>
