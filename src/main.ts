@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { MetricsMiddleware } from './metrics/metrics.middleware';
 
 function resolveCorsOrigins(): boolean | string[] {
   const raw = process.env.CORS_ORIGIN?.trim();
@@ -30,6 +31,10 @@ async function bootstrap() {
 
   app.useLogger(app.get(Logger));
   app.use(helmet());
+  // Registrado aqui e não via MiddlewareConsumer: o exclude { path: '' } do
+  // setGlobalPrefix também exclui middlewares de módulo e casava com toda rota.
+  const metrics = app.get(MetricsMiddleware);
+  app.use(metrics.use.bind(metrics));
   app.enableCors({
     origin: resolveCorsOrigins(),
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
