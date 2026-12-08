@@ -1,22 +1,12 @@
-import {
-  MiddlewareConsumer,
-  Module,
-  NestModule,
-  RequestMethod,
-} from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { MetricsController } from './metrics.controller';
 import { MetricsMiddleware } from './metrics.middleware';
 import { MetricsService } from './metrics.service';
 
+// O MetricsMiddleware é aplicado globalmente em main.ts (app.use).
 @Module({
   controllers: [MetricsController],
   providers: [MetricsService, MetricsMiddleware],
-  exports: [MetricsService],
+  exports: [MetricsService, MetricsMiddleware],
 })
-export class MetricsModule implements NestModule {
-  configure(consumer: MiddlewareConsumer): void {
-    consumer
-      .apply(MetricsMiddleware)
-      .forRoutes({ path: '/{*splat}', method: RequestMethod.ALL });
-  }
-}
+export class MetricsModule {}
