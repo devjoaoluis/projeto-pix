@@ -1,10 +1,43 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api } from '@/services/api';
-export const useUsers = () =>
-  useQuery({ queryKey: ['users'], queryFn: api.users });
+import { api, ApiError, getUserId, isAdmin } from '@/services/api';
+
+export const useCurrentUser = () => {
+  const userId = getUserId();
+  return useQuery({
+    queryKey: ['me', userId],
+    queryFn: api.me,
+    enabled: !!userId,
+  });
+};
+
+export const useUsers = (enabled = true) =>
+  useQuery({
+    queryKey: ['users', isAdmin() ? 'all' : getUserId()],
+    queryFn: async () => {
+      if (isAdmin()) return api.users();
+      const me = await api.me();
+      return me ? [me] : [];
+    },
+    enabled,
+  });
+
 export const useAccounts = () =>
-  useQuery({ queryKey: ['accounts'], queryFn: api.accounts });
+  useQuery({
+    queryKey: ['accounts', isAdmin() ? 'all' : getUserId()],
+    queryFn: async () => {
+      if (isAdmin()) return api.accounts();
+      const userId = getUserId();
+      if (!userId) return [];
+      try {
+        const account = await api.accountByUser(userId);
+        return account ? [account] : [];
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return [];
+        throw error;
+      }
+    },
+  });
 // Consultas sob demanda não alteram dados nem invalidam as outras telas.
 export function useLookup<T>(fn: (input: T) => Promise<unknown>) {
   return useMutation({

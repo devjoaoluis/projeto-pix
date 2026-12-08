@@ -6,6 +6,18 @@ export interface User {
   phone: string;
   createdAt: string;
 }
+export interface RegisterInput {
+  name: string;
+  cpf: string;
+  email: string;
+  phone: string;
+  password: string;
+}
+export interface UpdateUserInput {
+  name: string;
+  email: string;
+  phone: string;
+}
 export interface Account {
   id: string;
   userId: string;
@@ -32,6 +44,10 @@ export interface Transaction {
   bankAccountId: string | null;
   senderAccountId: string | null;
   receiverAccountId: string | null;
+  senderName?: string | null;
+  senderCpfMasked?: string | null;
+  receiverName?: string | null;
+  receiverCpfMasked?: string | null;
   amount: string;
   description: string | null;
   type: string;
@@ -39,6 +55,7 @@ export interface Transaction {
   pixCode: string | null;
   createdAt: string;
   scheduledAt: string | null;
+  paidAt?: string | null;
 }
 export interface Notification {
   id: string;
@@ -67,6 +84,7 @@ export interface ReportResult {
 }
 export interface TransferInput {
   pixKey: string;
+  pixCode?: string;
   amount: number;
   description?: string;
   idempotencyKey: string;

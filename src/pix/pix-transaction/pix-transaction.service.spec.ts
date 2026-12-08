@@ -1,8 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PixTransactionService } from './pix-transaction.service';
 import { NotificationService } from '../../notification/notification.service';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { FraudDetectionService } from '../fraud/fraud-detection.service';
+import { buildPixBrCode } from '../pix.service';
 
 describe('PixTransactionService (BDD Scenarios)', () => {
   let service: PixTransactionService;
@@ -38,6 +39,7 @@ describe('PixTransactionService (BDD Scenarios)', () => {
         const result = selectQueue.shift() ?? [];
         const chain: any = {
           from: jest.fn(() => chain),
+          innerJoin: jest.fn(() => chain),
           where: jest.fn(() => chain),
           orderBy: jest.fn(() => chain),
           limit: jest.fn(() => chain),
@@ -585,6 +587,138 @@ describe('PixTransactionService (BDD Scenarios)', () => {
 
       expect(result.count).toBe(0);
       expect(dbMock.select).toHaveBeenCalled();
+    });
+  });
+
+  describe('Pagamento via Pix Copia e Cola (pixCode)', () => {
+    it('liquida a cobrança pendente, debita remetente e credita destinatário', async () => {
+      const brCode = buildPixBrCode({
+        pixKey: 'maria@exemplo.com',
+        merchantName: 'Maria Souza',
+        amount: 42.75,
+        txId: 'PIXCOBRANCA1',
+        description: 'Pedido 42',
+      });
+      const pendingCharge = {
+        id: 'charge-1',
+        bankAccountId: 'acc-B',
+        receiverAccountId: 'acc-B',
+        pixKeyId: 'key-B',
+        amount: '42.75',
+        description: 'Pedido 42',
+        pixCode: brCode,
+        status: 'PENDING',
+        type: 'PIX_CHARGE',
+      };
+      const receiverAccount = { id: 'acc-B', balance: '50.00', status: 'ACTIVE' };
+      const senderAccount = { id: 'acc-A', balance: '200.00', status: 'ACTIVE' };
+      const paidCharge = {
+        ...pendingCharge,
+        status: 'PAID',
+        senderAccountId: 'acc-A',
+        receiverAccountId: 'acc-B',
+        paidAt: new Date('2026-12-07T23:45:00Z'),
+      };
+
+      // Ordem no fluxo pixCode: charge -> receiverAccount -> senderAccount
+      enqueue([pendingCharge], [receiverAccount], [senderAccount]);
+
+      const mockTx = {
+        update: jest.fn().mockReturnThis(),
+        set: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        insert: jest.fn().mockReturnThis(),
+        values: jest.fn().mockReturnThis(),
+        returning: jest
+          .fn()
+          // 1ª chamada: débito condicional do remetente
+          .mockResolvedValueOnce([{ id: 'acc-A' }])
+          // 2ª chamada: atualiza PIX_CHARGE para PAID com paidAt
+          .mockResolvedValueOnce([paidCharge]),
+      };
+      dbMock.transaction.mockImplementation(async (cb: any) => cb(mockTx));
+
+      const result = await service.transfer('acc-A', {
+        pixKey: 'maria@exemplo.com',
+        pixCode: brCode,
+        amount: 42.75,
+      });
+
+      expect(result.transaction).toEqual(paidCharge);
+      // Não cria segunda transação TRANSFER; apenas atualiza a cobrança existente
+      expect(mockTx.insert).not.toHaveBeenCalled();
+      expect(mockTx.update).toHaveBeenCalledTimes(3);
+      expect(mockTx.set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'PAID',
+          senderAccountId: 'acc-A',
+          receiverAccountId: 'acc-B',
+          paidAt: expect.any(Date),
+        }),
+      );
+      expect(notificationServiceMock.notify).toHaveBeenCalledTimes(2);
+    });
+
+    it('rejeita pagamento quando a cobrança Pix já está paga', async () => {
+      const brCode = buildPixBrCode({
+        pixKey: 'maria@exemplo.com',
+        merchantName: 'Maria Souza',
+        amount: 20,
+        txId: 'PIXCOBRANCA2',
+      });
+      enqueue([
+        {
+          id: 'charge-2',
+          bankAccountId: 'acc-B',
+          amount: '20.00',
+          pixCode: brCode,
+          status: 'PAID',
+          type: 'PIX_CHARGE',
+        },
+      ]);
+
+      await expect(
+        service.transfer('acc-A', { pixKey: brCode, amount: 20 }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('rejeita código Pix Copia e Cola inválido', async () => {
+      await expect(
+        service.transfer('acc-A', { pixKey: '000201invalido', amount: 10 }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('Dados das partes nas transações', () => {
+    it('retorna nome e CPF parcialmente mascarado de origem e destino', async () => {
+      const tx = {
+        id: 'tx-party-1',
+        senderAccountId: 'acc-A',
+        receiverAccountId: 'acc-B',
+        amount: '50.00',
+        status: 'COMPLETED',
+        type: 'TRANSFER',
+        createdAt: new Date('2026-01-05T10:00:00Z'),
+      };
+      enqueue(
+        [tx],
+        [
+          { accountId: 'acc-A', name: 'Joao Luis', cpf: '39053344705' },
+          { accountId: 'acc-B', name: 'Maria Souza', cpf: '16899535009' },
+        ],
+      );
+
+      const result = await service.getTransactionsByAccountAndDate('acc-A', {});
+
+      expect(result).toEqual([
+        {
+          ...tx,
+          senderName: 'Joao Luis',
+          senderCpfMasked: '***.533.447-**',
+          receiverName: 'Maria Souza',
+          receiverCpfMasked: '***.995.350-**',
+        },
+      ]);
     });
   });
 });

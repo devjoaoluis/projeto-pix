@@ -187,6 +187,7 @@ export const pixTransactions = pgTable(
     latitude: doublePrecision('latitude'),
     longitude: doublePrecision('longitude'),
     scheduledAt: timestamp('scheduled_at'),
+    paidAt: timestamp('paid_at'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [

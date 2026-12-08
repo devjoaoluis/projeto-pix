@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Route, Routes, Link, useLocation } from 'react-router-dom';
+import { Route, Routes, Link, Navigate, useLocation } from 'react-router-dom';
 import { useQueryClient, useIsFetching } from '@tanstack/react-query';
 import { Bell, Menu, RefreshCw } from 'lucide-react';
 import Dashboard from '@/pages/dashboard';
+import HomePage from '@/pages/home';
 import DemoPage from '@/pages/demo';
 import UsersPage from '@/pages/users';
 import AccountsPage from '@/pages/accounts';
@@ -12,9 +13,11 @@ import ChargesPage from '@/pages/charges';
 import NotificationsPage from '@/pages/notifications';
 import ReportsPage from '@/pages/reports';
 import LoginPage from '@/pages/login';
-import { AUTH_EVENT, clearToken, getToken } from '@/services/api';
+import RegisterPage from '@/pages/register';
+import ProfilePage from '@/pages/profile';
+import { AUTH_EVENT, clearToken, getToken, isAdmin } from '@/services/api';
 import { Button } from '@/components/ui/button';
-import { Sidebar, navigation } from '@/components/layout/sidebar';
+import { Sidebar, getVisibleNavigation } from '@/components/layout/sidebar';
 import { NotFound } from '@/components/layout/not-found';
 
 export default function App() {
@@ -34,16 +37,36 @@ export default function App() {
     client.clear();
     setAuthed(false);
   };
-  if (!authed) return <LoginPage onLogin={() => setAuthed(true)} />;
+  if (!authed) {
+    return (
+      <Routes>
+        <Route
+          path="/cadastro"
+          element={<RegisterPage onRegister={() => setAuthed(true)} />}
+        />
+        <Route
+          path="*"
+          element={<LoginPage onLogin={() => setAuthed(true)} />}
+        />
+      </Routes>
+    );
+  }
+  const admin = isAdmin();
   const title =
-    navigation.find((n) => n.path === location.pathname)?.title ??
-    'Página não encontrada';
+    getVisibleNavigation(admin).find((n) => n.path === location.pathname)
+      ?.title ??
+    (location.pathname === '/perfil' ? 'Meu perfil' : 'Página não encontrada');
   return (
     <div className="min-h-screen">
       <a href="#content" className="skip-link">
         Ir para o conteúdo
       </a>
-      <Sidebar open={menu} onOpenChange={closeMenu} onLogout={logout} />
+      <Sidebar
+        open={menu}
+        isAdmin={admin}
+        onOpenChange={closeMenu}
+        onLogout={logout}
+      />
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-background/90 px-4 backdrop-blur lg:px-8">
           <div className="flex items-center gap-2">
@@ -84,15 +107,26 @@ export default function App() {
           className="mx-auto w-full max-w-6xl px-4 py-6 outline-none sm:px-6 lg:px-10 lg:py-10"
         >
           <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/usuarios" element={<UsersPage />} />
+            <Route path="/" element={admin ? <Dashboard /> : <HomePage />} />
+            <Route
+              path="/usuarios"
+              element={admin ? <UsersPage /> : <Navigate to="/" replace />}
+            />
             <Route path="/contas" element={<AccountsPage />} />
             <Route path="/chaves" element={<KeysPage />} />
             <Route path="/transferencias" element={<TransfersPage />} />
             <Route path="/cobrancas" element={<ChargesPage />} />
             <Route path="/notificacoes" element={<NotificationsPage />} />
             <Route path="/relatorios" element={<ReportsPage />} />
-            <Route path="/demonstracao" element={<DemoPage />} />
+            <Route
+              path="/demonstracao"
+              element={admin ? <DemoPage /> : <Navigate to="/" replace />}
+            />
+            <Route path="/perfil" element={<ProfilePage />} />
+            <Route
+              path="/cadastro"
+              element={<Navigate to="/" replace />}
+            />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>

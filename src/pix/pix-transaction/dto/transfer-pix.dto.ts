@@ -13,12 +13,18 @@ const hasLocation = (dto: TransferPixDto) =>
   dto.latitude != null || dto.longitude != null;
 
 export class TransferPixDto {
+  @ValidateIf((dto: TransferPixDto) => !dto.pixCode)
   @IsString()
-  pixKey: string;
+  pixKey?: string;
 
+  @IsOptional()
+  @IsString()
+  pixCode?: string;
+
+  @ValidateIf((dto: TransferPixDto) => !dto.pixCode || dto.amount !== undefined)
   @IsNumber()
   @IsPositive()
-  amount: number;
+  amount?: number;
 
   @IsOptional()
   @IsString()

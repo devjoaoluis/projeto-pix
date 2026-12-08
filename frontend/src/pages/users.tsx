@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useAction, useLookup, useUsers } from '@/hooks/use-api';
-import { api } from '@/services/api';
+import { api, getUserId, isAdmin } from '@/services/api';
 import type { User } from '@/types/api';
 import { userSchema } from '@/lib/validation';
-import { cpfMask, phoneMask, digits, date } from '@/lib/utils';
+import { cpfMask, phoneMask, digits, date, initials } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
 import {
+  Confirm,
   Detail,
   Field,
   PageTitle,
@@ -22,6 +23,8 @@ import {
 } from '@/components/shared';
 
 export default function UsersPage() {
+  const admin = isAdmin();
+  const currentUserId = getUserId();
   const query = useUsers();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
@@ -34,6 +37,10 @@ export default function UsersPage() {
     setOpen(false);
     form.reset();
   });
+  const remove = useAction(
+    (id: string) => api.removeUser(id),
+    () => setSelected(undefined),
+  );
   const lookup = useLookup(async (id: string) => {
     setSelected(await api.user(id));
   });
@@ -105,7 +112,7 @@ export default function UsersPage() {
                         aria-hidden
                         className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary"
                       >
-                        {u.name.slice(0, 2).toUpperCase()}
+                        {initials(u.name)}
                       </span>
                       <strong className="font-medium">{u.name}</strong>
                     </div>
@@ -121,14 +128,43 @@ export default function UsersPage() {
                   </TableCell>
                   <TableCell>{date(u.createdAt)}</TableCell>
                   <TableCell className="text-right">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={lookup.isPending}
-                      onClick={() => lookup.mutate(u.id)}
-                    >
-                      Ver detalhes
-                    </Button>
+                    <div className="inline-flex items-center justify-end gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={lookup.isPending}
+                        onClick={() => lookup.mutate(u.id)}
+                      >
+                        Ver detalhes
+                      </Button>
+                      {admin &&
+                        (u.id === currentUserId ? (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled
+                            title="Não é possível remover o próprio usuário logado"
+                          >
+                            <Trash2 size={14} aria-hidden /> Remover
+                          </Button>
+                        ) : (
+                          <Confirm
+                            danger
+                            title="Remover usuário"
+                            description={`Tem certeza que deseja remover ${u.name}? Contas bancárias, chaves Pix e registros vinculados também serão excluídos.`}
+                            onConfirm={() => remove.mutateAsync(u.id)}
+                            trigger={
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                disabled={remove.isPending}
+                              >
+                                <Trash2 size={14} aria-hidden /> Remover
+                              </Button>
+                            }
+                          />
+                        ))}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

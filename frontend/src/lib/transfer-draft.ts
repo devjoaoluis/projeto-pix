@@ -13,6 +13,7 @@ export function buildTransferDraft(
 ): TransferDraft {
   const unchanged =
     previous &&
+    previous.pixCode === details.pixCode &&
     (Object.keys(details) as (keyof TransferDetails)[]).every(
       (key) => previous[key] === details[key],
     );
