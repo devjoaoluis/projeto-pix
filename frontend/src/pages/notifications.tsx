@@ -7,7 +7,8 @@ import {
   XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { api } from '@/services/api';
+import { api, isAdmin } from '@/services/api';
+import { useAccounts } from '@/hooks/use-api';
 import { useSelectedAccount } from '@/hooks/use-selected-account';
 import { cn, date, shortId, money } from '@/lib/utils';
 import { AccountSelect } from '@/components/account-select';
@@ -39,10 +40,14 @@ const kinds: Record<string, { icon: LucideIcon; tone: string; title: string }> =
   };
 
 export default function NotificationsPage() {
+  const admin = isAdmin();
+  const accounts = useAccounts();
   const [account, setAccount] = useSelectedAccount();
+  const effectiveAccount = admin ? account : (accounts.data?.[0]?.id ?? '');
   const query = useQuery({
-    queryKey: ['notifications', account],
-    queryFn: () => api.notifications(account),
+    queryKey: ['notifications', effectiveAccount],
+    queryFn: () => api.notifications(effectiveAccount),
+    enabled: admin || !!effectiveAccount,
   });
   const items = [...(query.data || [])].sort((a, b) =>
     b.notifiedAt.localeCompare(a.notifiedAt),
@@ -55,15 +60,17 @@ export default function NotificationsPage() {
       />
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <div className="w-full max-w-sm">
-            <AccountSelect value={account} onChange={setAccount} all />
-          </div>
+          {admin && (
+            <div className="w-full max-w-sm">
+              <AccountSelect value={account} onChange={setAccount} all />
+            </div>
+          )}
           <span className="text-sm text-muted-foreground">
             {items.length} notificações
           </span>
         </div>
         <QueryState
-          query={query}
+          query={admin || effectiveAccount ? query : accounts}
           empty={!items.length}
           emptyTitle="Nenhuma notificação"
           emptyDescription="Os eventos de Pix das suas contas aparecerão aqui."

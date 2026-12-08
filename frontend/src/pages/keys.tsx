@@ -3,8 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeftRight, KeyRound, Plus, Shuffle } from 'lucide-react';
-import { api } from '@/services/api';
-import { useAction } from '@/hooks/use-api';
+import { api, isAdmin } from '@/services/api';
+import { useAccounts, useAction } from '@/hooks/use-api';
 import { useSelectedAccount } from '@/hooks/use-selected-account';
 import type { PixKey } from '@/types/api';
 import { AccountSelect } from '@/components/account-select';
@@ -24,7 +24,10 @@ import {
 } from '@/components/shared';
 
 export default function KeysPage() {
+  const admin = isAdmin();
+  const accounts = useAccounts();
   const [account, setAccount] = useSelectedAccount();
+  const effectiveAccount = admin ? account : (accounts.data?.[0]?.id ?? '');
   const navigate = useNavigate();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -36,15 +39,15 @@ export default function KeysPage() {
     title: string;
   }>();
   const query = useQuery({
-    queryKey: ['keys', account],
-    queryFn: () => api.keys(account),
-    enabled: !!account,
+    queryKey: ['keys', effectiveAccount],
+    queryFn: () => api.keys(effectiveAccount),
+    enabled: !!effectiveAccount,
   });
   const transferTo = (key: string) =>
-    `/transferencias?novo=1&chave=${encodeURIComponent(key)}&conta=${account}`;
+    `/transferencias?novo=1&chave=${encodeURIComponent(key)}&conta=${effectiveAccount}`;
   const create = useMutation({
     mutationFn: (random: boolean) =>
-      api.createKey(account, random ? undefined : value),
+      api.createKey(effectiveAccount, random ? undefined : value),
     onSuccess: async (created) => {
       setOpen(false);
       setValue('');
@@ -62,9 +65,10 @@ export default function KeysPage() {
   const action = useAction(
     async () => {
       if (!op) return;
-      if (op.action === 'delete') return api.removeKey(account, op.key.id);
+      if (op.action === 'delete')
+        return api.removeKey(effectiveAccount, op.key.id);
       return api.keyAction(
-        account,
+        effectiveAccount,
         op.key.id,
         op.action,
         op.action === ''
@@ -92,23 +96,27 @@ export default function KeysPage() {
         title="Chaves Pix"
         description="Suas conexões para enviar e receber."
         action={
-          <Button disabled={!account} onClick={startCreate}>
+          <Button disabled={!effectiveAccount} onClick={startCreate}>
             <Plus size={17} /> Adicionar chave
           </Button>
         }
       />
       <Card>
-        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <div className="w-full max-w-sm">
-            <AccountSelect value={account} onChange={setAccount} />
+        {(admin || effectiveAccount) && (
+          <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
+            {admin && (
+              <div className="w-full max-w-sm">
+                <AccountSelect value={account} onChange={setAccount} />
+              </div>
+            )}
+            {effectiveAccount && (
+              <span className="text-sm text-muted-foreground">
+                {query.data?.length || 0} chaves
+              </span>
+            )}
           </div>
-          {account && (
-            <span className="text-sm text-muted-foreground">
-              {query.data?.length || 0} chaves
-            </span>
-          )}
-        </div>
-        {account ? (
+        )}
+        {effectiveAccount ? (
           <QueryState
             query={query}
             empty={!query.data?.length}
@@ -205,7 +213,7 @@ export default function KeysPage() {
               </tbody>
             </Table>
           </QueryState>
-        ) : (
+        ) : admin ? (
           <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
             <div className="mb-1 rounded-full bg-muted p-3">
               <KeyRound className="size-6 text-muted-foreground" />
@@ -216,6 +224,20 @@ export default function KeysPage() {
               vinculadas a ela.
             </p>
           </div>
+        ) : (
+          <QueryState
+            query={accounts}
+            empty={!accounts.data?.length}
+            emptyTitle="Nenhuma conta bancária vinculada"
+            emptyDescription="Crie sua conta bancária antes de cadastrar e gerenciar chaves Pix."
+            emptyAction={
+              <Button asChild>
+                <Link to="/contas">Ir para contas bancárias</Link>
+              </Button>
+            }
+          >
+            <span />
+          </QueryState>
         )}
       </Card>
       <Dialog
@@ -286,11 +308,13 @@ export default function KeysPage() {
                   />
                 )}
               </Field>
-              <Field label="Transferir para outra conta (opcional)">
-                {(id) => (
-                  <AccountSelect id={id} value={target} onChange={setTarget} />
-                )}
-              </Field>
+              {admin && (
+                <Field label="Transferir para outra conta (opcional)">
+                  {(id) => (
+                    <AccountSelect id={id} value={target} onChange={setTarget} />
+                  )}
+                </Field>
+              )}
             </>
           )}
           {op?.action === 'suspend' && (

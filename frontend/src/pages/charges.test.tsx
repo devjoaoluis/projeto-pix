@@ -14,6 +14,9 @@ import type { Transaction } from '@/types/api';
 
 vi.mock('@/services/api', () => ({
   api: { transactions: vi.fn(), chargeStatus: vi.fn() },
+  ApiError: class extends Error {},
+  getUserId: () => 'user-1',
+  isAdmin: () => true,
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 afterEach(() => {

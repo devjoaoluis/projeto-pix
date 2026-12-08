@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FilePlus2, FileText } from 'lucide-react';
-import { api } from '@/services/api';
+import { api, getUserId, isAdmin } from '@/services/api';
 import { useAction, useLookup, useUsers } from '@/hooks/use-api';
 import type { Report } from '@/types/api';
 import { cn, date, money, shortId } from '@/lib/utils';
@@ -51,8 +51,10 @@ function Kpi({
 }
 
 export default function ReportsPage() {
-  const users = useUsers();
+  const admin = isAdmin();
+  const users = useUsers(admin);
   const [user, setUser] = useState('');
+  const effectiveUser = admin ? user : (getUserId() ?? '');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [mode, setMode] = useState('USER');
@@ -61,14 +63,14 @@ export default function ReportsPage() {
   const [error, setError] = useState('');
   const [id, setId] = useState('');
   const query = useQuery({
-    queryKey: ['reports', user],
-    queryFn: () => api.reports(user),
-    enabled: !!user,
+    queryKey: ['reports', effectiveUser],
+    queryFn: () => api.reports(effectiveUser),
+    enabled: !!effectiveUser,
   });
   const create = useAction(
     async () => {
       const result = await api.createReport(
-        user,
+        effectiveUser,
         mode === 'PERIOD' ? { startDate: start, endDate: end } : undefined,
       );
       return result.report;
@@ -91,7 +93,7 @@ export default function ReportsPage() {
         description="Consulte os resultados e o histórico da sua operação."
         action={
           <Button
-            disabled={!user}
+            disabled={!effectiveUser}
             aria-describedby="report-hint"
             onClick={() => {
               setError('');
@@ -102,30 +104,32 @@ export default function ReportsPage() {
           </Button>
         }
       />
-      <div className="mb-4 grid gap-4 md:grid-cols-2">
-        <Card className="grid gap-2 p-4">
-          <h2 className="text-sm font-semibold">Relatórios de um usuário</h2>
-          <div className="flex flex-wrap items-center gap-3">
-            <Select
-              aria-label="Usuário do relatório"
-              className="max-w-sm flex-1"
-              value={user}
-              onChange={(e) => setUser(e.target.value)}
-            >
-              <option value="">Selecione um usuário</option>
-              {users.data?.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <p id="report-hint" className="text-xs text-muted-foreground">
-            {user
-              ? 'Use “Gerar relatório” para criar um novo relatório deste usuário.'
-              : 'Selecione um usuário para listar o histórico e habilitar “Gerar relatório”.'}
-          </p>
-        </Card>
+      <div className={admin ? 'mb-4 grid gap-4 md:grid-cols-2' : 'mb-4 grid gap-4'}>
+        {admin && (
+          <Card className="grid gap-2 p-4">
+            <h2 className="text-sm font-semibold">Relatórios de um usuário</h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <Select
+                aria-label="Usuário do relatório"
+                className="max-w-sm flex-1"
+                value={user}
+                onChange={(e) => setUser(e.target.value)}
+              >
+                <option value="">Selecione um usuário</option>
+                {users.data?.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <p id="report-hint" className="text-xs text-muted-foreground">
+              {user
+                ? 'Use “Gerar relatório” para criar um novo relatório deste usuário.'
+                : 'Selecione um usuário para listar o histórico e habilitar “Gerar relatório”.'}
+            </p>
+          </Card>
+        )}
         <Card className="grid gap-2 p-4">
           <h2 className="text-sm font-semibold">Consultar por ID</h2>
           <form
@@ -153,10 +157,12 @@ export default function ReportsPage() {
         </Card>
       </div>
       <Card>
-        <QueryState query={users}>
-          <span />
-        </QueryState>
-        {user ? (
+        {admin && (
+          <QueryState query={users}>
+            <span />
+          </QueryState>
+        )}
+        {effectiveUser ? (
           <QueryState
             query={query}
             empty={!query.data?.length}
