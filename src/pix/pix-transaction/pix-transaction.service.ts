@@ -9,14 +9,14 @@ import {
 } from '@nestjs/common';
 import { ReceivePixDto } from './dto/receive-pix.dto';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { eq, sql, or, and, gte, lte, SQL, desc } from 'drizzle-orm';
+import { eq, sql, or, and, gte, lte, inArray, SQL, desc } from 'drizzle-orm';
 import { TransferPixDto } from './dto/transfer-pix.dto';
 import { FilterPixTransactionsDto } from './dto/filter-pix-transactions.dto';
 import {
   PaginationQueryDto,
   resolvePagination,
 } from '../../common/dto/pagination-query.dto';
-import { bankAccounts, pixKeys, pixTransactions } from '../../db/schema';
+import { bankAccounts, pixKeys, pixTransactions, users } from '../../db/schema';
 import { NotificationService } from '../../notification/notification.service';
 import { FraudDetectionService } from '../fraud/fraud-detection.service';
 import {
@@ -26,6 +26,16 @@ import {
 } from './dto/history-response.dto';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { SchedulePixDto } from './dto/schedule-pix.dto';
+import { parsePixBrCode } from '../pix-brcode.util';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function maskPartialCpf(cpf?: string | null): string | null {
+  const digits = (cpf ?? '').replace(/\D/g, '');
+  if (digits.length !== 11) return null;
+  return `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`;
+}
 
 @Injectable()
 export class PixTransactionService {
@@ -38,12 +48,13 @@ export class PixTransactionService {
 
   async findAll(pagination?: PaginationQueryDto) {
     const { limit, offset } = resolvePagination(pagination);
-    return this.db
+    const rows = await this.db
       .select()
       .from(pixTransactions)
       .orderBy(desc(pixTransactions.createdAt))
       .limit(limit)
       .offset(offset);
+    return this.enrichWithParties(rows);
   }
 
   async getTransactionsByAccountAndDate(
@@ -81,13 +92,68 @@ export class PixTransactionService {
     }
 
     const { limit, offset } = resolvePagination(filterDto);
-    return this.db
+    const rows = await this.db
       .select()
       .from(pixTransactions)
       .where(and(...conditions))
       .orderBy(pixTransactions.createdAt)
       .limit(limit)
       .offset(offset);
+    return this.enrichWithParties(rows);
+  }
+
+  private async enrichWithParties<
+    T extends {
+      senderAccountId?: string | null;
+      receiverAccountId?: string | null;
+    },
+  >(rows: T[]) {
+    if (rows.length === 0) return rows;
+
+    const accountIds = [
+      ...new Set(
+        rows.flatMap((tx) =>
+          [tx.senderAccountId, tx.receiverAccountId].filter((id): id is string =>
+            Boolean(id),
+          ),
+        ),
+      ),
+    ];
+
+    if (accountIds.length === 0) return rows;
+
+    const owners = await this.db
+      .select({
+        accountId: bankAccounts.id,
+        name: users.name,
+        cpf: users.cpf,
+      })
+      .from(bankAccounts)
+      .innerJoin(users, eq(users.id, bankAccounts.userId))
+      .where(inArray(bankAccounts.id, accountIds));
+
+    const byAccount = new Map(
+      owners.map((o) => [
+        o.accountId,
+        { name: o.name, cpfMasked: maskPartialCpf(o.cpf) },
+      ]),
+    );
+
+    return rows.map((tx) => {
+      const sender = tx.senderAccountId
+        ? byAccount.get(tx.senderAccountId)
+        : undefined;
+      const receiver = tx.receiverAccountId
+        ? byAccount.get(tx.receiverAccountId)
+        : undefined;
+      return {
+        ...tx,
+        senderName: sender?.name ?? null,
+        senderCpfMasked: sender?.cpfMasked ?? null,
+        receiverName: receiver?.name ?? null,
+        receiverCpfMasked: receiver?.cpfMasked ?? null,
+      };
+    });
   }
 
   /**
@@ -206,9 +272,106 @@ export class PixTransactionService {
 
   // scheduledTransactionId: executa um agendamento existente em vez de criar uma transação nova.
   async transfer(senderAccountId: string, dto: TransferPixDto, scheduledTransactionId?: string) {
-    const senderAccount = await this.getSenderAccount(senderAccountId, dto.amount);
-    const receiverPixKey = await this.resolvePixKey(dto.pixKey);
-    const receiverAccount = await this.getReceiverAccount(receiverPixKey.bankAccountId);
+    const rawBrCode =
+      dto.pixCode?.trim() ||
+      (dto.pixKey?.trim().startsWith('000201') ? dto.pixKey.trim() : '');
+
+    let senderAccount: typeof bankAccounts.$inferSelect;
+    let receiverAccount: typeof bankAccounts.$inferSelect;
+    let receiverPixKeyId: string | null = null;
+    let paymentAmount: number;
+    let chargeToSettle: typeof pixTransactions.$inferSelect | undefined;
+    let fallbackDescription: string | undefined;
+
+    if (!rawBrCode) {
+      if (!dto.pixKey?.trim() || dto.amount === undefined) {
+        throw new BadRequestException('Informe a chave Pix e o valor da transferência');
+      }
+      paymentAmount = dto.amount;
+      senderAccount = await this.getSenderAccount(senderAccountId, paymentAmount);
+      const receiverPixKey = await this.resolvePixKey(dto.pixKey);
+      receiverPixKeyId = receiverPixKey.id;
+      receiverAccount = await this.getReceiverAccount(receiverPixKey.bankAccountId);
+    } else {
+      const parsedCode = parsePixBrCode(rawBrCode);
+      if (!parsedCode) {
+        throw new BadRequestException('Código Pix Copia e Cola inválido');
+      }
+      fallbackDescription = parsedCode.description ?? undefined;
+
+      const [charge] = await this.db
+        .select()
+        .from(pixTransactions)
+        .where(
+          and(
+            eq(pixTransactions.pixCode, rawBrCode),
+            eq(pixTransactions.type, 'PIX_CHARGE'),
+          ),
+        );
+
+      if (charge) {
+        if (charge.status === 'PAID') {
+          throw new ConflictException('Esta cobrança Pix já foi paga');
+        }
+        if (charge.status !== 'PENDING') {
+          throw new BadRequestException(
+            `Cobrança com status '${charge.status}' não pode ser paga`,
+          );
+        }
+        paymentAmount = Number(charge.amount);
+        if (
+          dto.amount !== undefined &&
+          Math.round(dto.amount * 100) !== Math.round(paymentAmount * 100)
+        ) {
+          throw new BadRequestException(
+            'O valor informado diverge do valor da cobrança Pix',
+          );
+        }
+        const targetAccountId = charge.receiverAccountId ?? charge.bankAccountId;
+        if (!targetAccountId) {
+          throw new BadRequestException(
+            'Cobrança Pix sem conta bancária recebedora vinculada',
+          );
+        }
+        receiverAccount = await this.getReceiverAccount(targetAccountId);
+        receiverPixKeyId = charge.pixKeyId ?? null;
+        chargeToSettle = charge;
+        fallbackDescription = charge.description ?? fallbackDescription;
+      } else {
+        const resolvedAmount = parsedCode.amount
+          ? Number(parsedCode.amount)
+          : dto.amount;
+        if (!resolvedAmount || !Number.isFinite(resolvedAmount) || resolvedAmount <= 0) {
+          throw new BadRequestException('Informe um valor positivo para o pagamento');
+        }
+        if (
+          parsedCode.amount &&
+          dto.amount !== undefined &&
+          Math.round(dto.amount * 100) !== Math.round(Number(parsedCode.amount) * 100)
+        ) {
+          throw new BadRequestException(
+            'O valor informado diverge do valor do código Pix',
+          );
+        }
+        paymentAmount = resolvedAmount;
+
+        const [foundKey] = await this.db
+          .select()
+          .from(pixKeys)
+          .where(eq(pixKeys.key, parsedCode.pixKey));
+
+        if (foundKey) {
+          receiverPixKeyId = foundKey.id;
+          receiverAccount = await this.getReceiverAccount(foundKey.bankAccountId);
+        } else if (UUID_REGEX.test(parsedCode.pixKey)) {
+          receiverAccount = await this.getReceiverAccount(parsedCode.pixKey);
+        } else {
+          throw new NotFoundException(`Chave PIX '${parsedCode.pixKey}' não encontrada`);
+        }
+      }
+
+      senderAccount = await this.getSenderAccount(senderAccountId, paymentAmount);
+    }
 
     if (senderAccount.id === receiverAccount.id) {
       throw new BadRequestException('Não é possível transferir para si mesmo');
@@ -218,13 +381,15 @@ export class PixTransactionService {
       await this.checkIdempotency(dto.idempotencyKey);
     }
 
+    const description = dto.description ?? fallbackDescription;
+
     const transaction = await this.db.transaction(async (tx) => {
       // Débito condicional: o saldo conferido em getSenderAccount pode ter mudado até aqui.
       const debited = await tx.update(bankAccounts)
-        .set({ balance: sql`balance - ${dto.amount}` })
+        .set({ balance: sql`balance - ${paymentAmount}` })
         .where(and(
           eq(bankAccounts.id, senderAccount.id),
-          sql`${bankAccounts.balance} >= ${dto.amount}`,
+          sql`${bankAccounts.balance} >= ${paymentAmount}`,
         ))
         .returning({ id: bankAccounts.id });
 
@@ -234,8 +399,38 @@ export class PixTransactionService {
 
       await tx
         .update(bankAccounts)
-        .set({ balance: sql`balance + ${dto.amount}` })
+        .set({ balance: sql`balance + ${paymentAmount}` })
         .where(eq(bankAccounts.id, receiverAccount.id));
+
+      if (chargeToSettle) {
+        const [paidCharge] = await tx
+          .update(pixTransactions)
+          .set({
+            status: 'PAID',
+            senderAccountId: senderAccount.id,
+            receiverAccountId: receiverAccount.id,
+            paidAt: new Date(),
+            ...(dto.idempotencyKey
+              ? { idempotencyKey: dto.idempotencyKey }
+              : {}),
+            ...(dto.description ? { description: dto.description } : {}),
+            ...(dto.latitude != null ? { latitude: dto.latitude } : {}),
+            ...(dto.longitude != null ? { longitude: dto.longitude } : {}),
+          })
+          .where(
+            and(
+              eq(pixTransactions.id, chargeToSettle.id),
+              eq(pixTransactions.status, 'PENDING'),
+            ),
+          )
+          .returning();
+
+        if (!paidCharge) {
+          throw new ConflictException('Esta cobrança Pix já foi paga');
+        }
+
+        return paidCharge;
+      }
 
       if (scheduledTransactionId) {
         // Só executa se ainda estiver SCHEDULED: impede execução dupla e desfaz o débito se perder a corrida.
@@ -258,9 +453,9 @@ export class PixTransactionService {
       const inserted = await this.addToHistory(tx, {
         senderAccountId: senderAccount.id,
         receiverAccountId: receiverAccount.id,
-        pixKeyId: receiverPixKey.id,
-        amount: dto.amount.toString(),
-        description: dto.description,
+        pixKeyId: receiverPixKeyId,
+        amount: paymentAmount.toString(),
+        description,
         status: 'COMPLETED',
         type: 'TRANSFER',
         idempotencyKey: dto.idempotencyKey,
@@ -275,16 +470,16 @@ export class PixTransactionService {
       senderAccount.id,
       transaction.id,
       'TRANSFER',
-      dto.amount,
-      dto.description,
+      paymentAmount,
+      description,
     );
 
     const receiverNotification = await this.notificationService.notify(
       receiverAccount.id,
       transaction.id,
       'RECEIVE',
-      dto.amount,
-      dto.description,
+      paymentAmount,
+      description,
     );
 
     let fraudEvaluation: Awaited<
@@ -341,7 +536,10 @@ export class PixTransactionService {
         throw new ConflictException('A transação foi alterada por outra operação');
       }
 
-      if (transaction.status === 'COMPLETED') {
+      if (
+        transaction.status === 'COMPLETED' ||
+        (transaction.status === 'PAID' && transaction.senderAccountId)
+      ) {
         if (transaction.receiverAccountId) {
           // Débito condicional: só passa se o recebedor ainda tiver o valor
           const [debited] = await tx
@@ -475,7 +673,10 @@ export class PixTransactionService {
         .from(pixTransactions)
         .where(and(
           eq(pixTransactions.senderAccountId, account.id),
-          eq(pixTransactions.status, 'COMPLETED'),
+          or(
+            eq(pixTransactions.status, 'COMPLETED'),
+            eq(pixTransactions.status, 'PAID'),
+          ),
           gte(pixTransactions.createdAt, startOfDay),
         ));
 
@@ -549,9 +750,28 @@ export class PixTransactionService {
       throw new BadRequestException('scheduledAt deve ser uma data futura');
     }
 
+    const rawBrCode =
+      dto.pixCode?.trim() ||
+      (dto.pixKey?.trim().startsWith('000201') ? dto.pixKey.trim() : '');
+
+    let targetKey = dto.pixKey ?? '';
+    let paymentAmount = dto.amount;
+    if (rawBrCode) {
+      const parsedCode = parsePixBrCode(rawBrCode);
+      if (!parsedCode) {
+        throw new BadRequestException('Código Pix Copia e Cola inválido');
+      }
+      targetKey = parsedCode.pixKey;
+      paymentAmount = parsedCode.amount ? Number(parsedCode.amount) : dto.amount;
+    }
+
+    if (!targetKey.trim() || !paymentAmount || paymentAmount <= 0) {
+      throw new BadRequestException('Informe a chave Pix e um valor positivo');
+    }
+
     // Valor 0: nada é debitado agora; saldo e limite diário valem na execução.
     await this.getSenderAccount(senderAccountId, 0);
-    const receiverPixKey = await this.resolvePixKey(dto.pixKey);
+    const receiverPixKey = await this.resolvePixKey(targetKey);
 
     if (receiverPixKey.bankAccountId === senderAccountId) {
       throw new BadRequestException('Não é possível transferir para si mesmo');
@@ -565,7 +785,7 @@ export class PixTransactionService {
       // receiverAccountId só é preenchido na execução: até lá o destinatário não vê nem é notificado.
       senderAccountId,
       pixKeyId: receiverPixKey.id,
-      amount: dto.amount.toString(),
+      amount: paymentAmount.toString(),
       description: dto.description,
       status: 'SCHEDULED',
       type: 'TRANSFER',
