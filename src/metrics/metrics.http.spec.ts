@@ -1,5 +1,5 @@
 import { Writable } from 'stream';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, RequestMethod } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Logger, LoggerModule } from 'nestjs-pino';
 import * as request from 'supertest';
@@ -7,6 +7,7 @@ import { DbModule } from '../db/db.module';
 import { DRIZZLE } from '../db/db.provider';
 import { HealthModule } from '../health/health.module';
 import { createLoggerConfig } from '../observability/logger.config';
+import { MetricsMiddleware } from './metrics.middleware';
 import { MetricsModule } from './metrics.module';
 
 describe('Metrics Endpoint (HTTP)', () => {
@@ -38,6 +39,16 @@ describe('Metrics Endpoint (HTTP)', () => {
 
     app = moduleRef.createNestApplication({ bufferLogs: true });
     app.useLogger(app.get(Logger));
+    // Igual ao main.ts: o exclude com path '' já impediu o middleware de rodar.
+    const metrics = app.get(MetricsMiddleware);
+    app.use(metrics.use.bind(metrics));
+    app.setGlobalPrefix('api/v1', {
+      exclude: [
+        { path: '', method: RequestMethod.GET },
+        { path: 'health', method: RequestMethod.GET },
+        { path: 'metrics', method: RequestMethod.GET },
+      ],
+    });
     await app.init();
   });
 
@@ -49,6 +60,7 @@ describe('Metrics Endpoint (HTTP)', () => {
 
   it('GET /metrics deve expor métricas Prometheus e contabilizar requisições HTTP feitas à API', async () => {
     await request(app.getHttpServer()).get('/health').expect(200);
+    await request(app.getHttpServer()).get('/api/v1/inexistente').expect(404);
 
     const response = await request(app.getHttpServer())
       .get('/metrics')
@@ -58,6 +70,9 @@ describe('Metrics Endpoint (HTTP)', () => {
     expect(response.text).toContain('pix_api_http_requests_total');
     expect(response.text).toContain(
       'pix_api_http_requests_total{method="GET",route="/health",status_code="200"} 1',
+    );
+    expect(response.text).toMatch(
+      /pix_api_http_requests_total\{method="GET",route="[^"]*",status_code="404"\} 1/,
     );
     expect(response.text).toContain('pix_api_http_request_duration_seconds');
     expect(response.text).toContain('pix_api_process_resident_memory_bytes');
