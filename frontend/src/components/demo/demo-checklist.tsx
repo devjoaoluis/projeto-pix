@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Check, ChevronDown, ListChecks } from 'lucide-react';
-import { api } from '@/services/api';
+import { api, isAdmin } from '@/services/api';
 import { useAccounts, useUsers } from '@/hooks/use-api';
 import { cn } from '@/lib/utils';
 
@@ -36,11 +36,15 @@ export function DemoChecklist({ onNavigate }: { onNavigate?: () => void }) {
   const [manual, setManual] = useState<Record<string, boolean>>(() =>
     load(MANUAL_KEY, {}),
   );
+  const admin = isAdmin();
   const accounts = useAccounts();
-  const users = useUsers();
+  const users = useUsers(admin);
+  const firstAccountId = accounts.data?.[0]?.id ?? '';
   const transactions = useQuery({
-    queryKey: ['transactions'],
-    queryFn: () => api.transactions(),
+    queryKey: ['transactions', admin ? 'all' : firstAccountId],
+    queryFn: () =>
+      admin ? api.transactions() : api.transactions(firstAccountId),
+    enabled: admin || !!firstAccountId,
   });
   // Uma requisição por conta e por usuário: só com o painel aberto e sem refazer a cada foco,
   // senão o painel inteiro esbarra no rate limit da API (120 req/min por IP).

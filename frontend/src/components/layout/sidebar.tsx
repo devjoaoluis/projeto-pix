@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
+  Home,
   LayoutDashboard,
   Users,
   Landmark,
@@ -16,20 +17,37 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { cn, initials } from '@/lib/utils';
 import { DemoChecklist } from '@/components/demo/demo-checklist';
+import { useCurrentUser } from '@/hooks/use-api';
+import { getTokenPayload } from '@/services/api';
 
-export const navigation: { path: string; title: string; icon: LucideIcon }[] = [
-  { path: '/', title: 'Visão geral', icon: LayoutDashboard },
-  { path: '/usuarios', title: 'Usuários', icon: Users },
+export interface NavItem {
+  path: string;
+  title: string;
+  icon: LucideIcon;
+  adminOnly?: boolean;
+  userOnly?: boolean;
+}
+
+export const navigation: NavItem[] = [
+  { path: '/', title: 'Visão geral', icon: LayoutDashboard, adminOnly: true },
+  { path: '/', title: 'Início', icon: Home, userOnly: true },
+  { path: '/usuarios', title: 'Usuários', icon: Users, adminOnly: true },
   { path: '/contas', title: 'Contas bancárias', icon: Landmark },
   { path: '/chaves', title: 'Chaves Pix', icon: KeyRound },
   { path: '/transferencias', title: 'Transferências', icon: ArrowLeftRight },
   { path: '/cobrancas', title: 'Cobranças', icon: QrCode },
   { path: '/notificacoes', title: 'Notificações', icon: Bell },
   { path: '/relatorios', title: 'Relatórios', icon: FileChartColumn },
-  { path: '/demonstracao', title: 'Demonstração', icon: ShieldAlert },
+  { path: '/demonstracao', title: 'Demonstração', icon: ShieldAlert, adminOnly: true },
 ];
+
+export function getVisibleNavigation(admin: boolean) {
+  return navigation.filter(
+    (item) => (!item.adminOnly || admin) && (!item.userOnly || !admin),
+  );
+}
 
 const DESKTOP = '(min-width: 1024px)';
 
@@ -49,12 +67,23 @@ function useIsDesktop() {
 }
 
 function SidebarContent({
+  isAdmin,
   onNavigate,
   onLogout,
 }: {
+  isAdmin: boolean;
   onNavigate?: () => void;
   onLogout: () => void;
 }) {
+  const items = getVisibleNavigation(isAdmin);
+  const currentUser = useCurrentUser();
+  const payload = getTokenPayload();
+  const displayName = currentUser.data?.name || payload?.email || 'Usuário';
+  const subtitle = currentUser.data?.name
+    ? currentUser.data.email || (isAdmin ? 'Administrador' : 'Conta pessoal')
+    : isAdmin
+      ? 'Administrador'
+      : 'Conta pessoal';
   return (
     <>
       <Link
@@ -71,7 +100,7 @@ function SidebarContent({
         aria-label="Navegação principal"
         className="flex flex-1 flex-col gap-1 overflow-y-auto px-3"
       >
-        {navigation.map((n) => (
+        {items.map((n) => (
           <NavLink
             key={n.path}
             to={n.path}
@@ -98,17 +127,35 @@ function SidebarContent({
           </NavLink>
         ))}
       </nav>
-      <DemoChecklist onNavigate={onNavigate} />
+      {isAdmin && <DemoChecklist onNavigate={onNavigate} />}
       <div className="flex items-center justify-between gap-2 border-t border-sidebar-border p-4">
-        <div className="min-w-0">
-          <strong className="block truncate text-sm text-foreground">
-            Projeto Pix
-          </strong>
-          <span className="block truncate text-xs text-muted-foreground">
-            Administração da plataforma
+        <Link
+          to="/perfil"
+          onClick={onNavigate}
+          title={`${displayName} (${subtitle})`}
+          className="-m-1 flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 transition-colors hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <span
+            aria-hidden
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary"
+          >
+            {initials(displayName)}
           </span>
-        </div>
-        <Button variant="ghost" size="sm" onClick={onLogout}>
+          <div className="min-w-0">
+            <strong className="block truncate text-sm text-foreground">
+              {displayName}
+            </strong>
+            <span className="block truncate text-xs text-muted-foreground">
+              {subtitle}
+            </span>
+          </div>
+        </Link>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onLogout}
+          className="shrink-0"
+        >
           <LogOut aria-hidden /> Sair
         </Button>
       </div>
@@ -118,10 +165,12 @@ function SidebarContent({
 
 export function Sidebar({
   open,
+  isAdmin,
   onOpenChange,
   onLogout,
 }: {
   open: boolean;
+  isAdmin: boolean;
   onOpenChange: (open: boolean) => void;
   onLogout: () => void;
 }) {
@@ -133,7 +182,7 @@ export function Sidebar({
   if (desktop)
     return (
       <aside className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <SidebarContent onLogout={onLogout} />
+        <SidebarContent isAdmin={isAdmin} onLogout={onLogout} />
       </aside>
     );
 
@@ -148,6 +197,7 @@ export function Sidebar({
         >
           <DialogPrimitive.Title className="sr-only">Menu</DialogPrimitive.Title>
           <SidebarContent
+            isAdmin={isAdmin}
             onNavigate={() => onOpenChange(false)}
             onLogout={onLogout}
           />
