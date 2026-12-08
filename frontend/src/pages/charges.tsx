@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { api } from '@/services/api';
+import { api, isAdmin } from '@/services/api';
 import { toast } from 'sonner';
 import { useAccounts, useAction, useLookup, useUsers } from '@/hooks/use-api';
 import { chargeSchema, amountNumber } from '@/lib/validation';
@@ -39,11 +39,15 @@ export default function ChargesPage() {
   const [selected, setSelected] = useState<Transaction>();
   const [id, setId] = useState('');
   const client = useQueryClient();
+  const admin = isAdmin();
   const accounts = useAccounts();
   const users = useUsers();
+  const firstAccountId = accounts.data?.[0]?.id ?? '';
   const query = useQuery({
-    queryKey: ['transactions'],
-    queryFn: () => api.transactions(),
+    queryKey: ['transactions', admin ? 'all' : firstAccountId],
+    queryFn: () =>
+      admin ? api.transactions() : api.transactions(firstAccountId),
+    enabled: admin || !!firstAccountId,
   });
   const items = query.data?.filter((t) => t.type === 'PIX_CHARGE') || [];
   const status = useQuery({
@@ -60,6 +64,11 @@ export default function ChargesPage() {
     resolver: zodResolver(chargeSchema),
     defaultValues: { bankAccountId: '', amount: '', description: '' },
   });
+  useEffect(() => {
+    if (!admin && firstAccountId && !form.getValues('bankAccountId')) {
+      form.setValue('bankAccountId', firstAccountId);
+    }
+  }, [admin, firstAccountId, form]);
   const create = useAction(
     async (v: {
       bankAccountId: string;
@@ -71,7 +80,11 @@ export default function ChargesPage() {
     (charge) => {
       setOpen(false);
       setSelected(charge);
-      form.reset();
+      form.reset({
+        bankAccountId: !admin ? firstAccountId : '',
+        amount: '',
+        description: '',
+      });
     },
   );
   const lookup = useLookup(async (id: string) => {
@@ -100,7 +113,10 @@ export default function ChargesPage() {
         title="Cobranças Pix"
         description="Gere cobranças e acompanhe seus pagamentos."
         action={
-          <Button onClick={() => setOpen(true)}>
+          <Button
+            disabled={!admin && !firstAccountId}
+            onClick={() => setOpen(true)}
+          >
             <Plus size={17} /> Nova cobrança
           </Button>
         }
@@ -126,14 +142,16 @@ export default function ChargesPage() {
           </Button>
         </form>
         <QueryState
-          query={query}
+          query={admin || firstAccountId ? query : accounts}
           empty={!items.length}
           emptyTitle="Nenhuma cobrança ainda"
           emptyDescription="Gere uma cobrança Pix para receber pagamentos por QR Code ou Copia e Cola."
           emptyAction={
-            <Button onClick={() => setOpen(true)}>
-              <Plus size={17} /> Gerar cobrança
-            </Button>
+            (admin || firstAccountId) && (
+              <Button onClick={() => setOpen(true)}>
+                <Plus size={17} /> Gerar cobrança
+              </Button>
+            )
           }
         >
           <Table>
@@ -189,21 +207,23 @@ export default function ChargesPage() {
             create.mutate({ ...v, amount: amountNumber(v.amount) }),
           )}
         >
-          <Field
-            label="Conta recebedora"
-            error={form.formState.errors.bankAccountId?.message}
-          >
-            {(id) => (
-              <AccountSelect
-                id={id}
-                error={form.formState.errors.bankAccountId?.message}
-                value={form.watch('bankAccountId')}
-                onChange={(v) =>
-                  form.setValue('bankAccountId', v, { shouldValidate: true })
-                }
-              />
-            )}
-          </Field>
+          {admin && (
+            <Field
+              label="Conta recebedora"
+              error={form.formState.errors.bankAccountId?.message}
+            >
+              {(id) => (
+                <AccountSelect
+                  id={id}
+                  error={form.formState.errors.bankAccountId?.message}
+                  value={form.watch('bankAccountId')}
+                  onChange={(v) =>
+                    form.setValue('bankAccountId', v, { shouldValidate: true })
+                  }
+                />
+              )}
+            </Field>
+          )}
           {(['amount', 'description'] as const).map((name) => (
             <Field
               key={name}
@@ -243,6 +263,7 @@ export default function ChargesPage() {
                 Valor: money(current.amount),
                 Status: <Badge value={current.status} />,
                 Descrição: current.description,
+                ...(current.paidAt ? { 'Pago em': date(current.paidAt) } : {}),
               }}
             />
             <QueryState query={status}>

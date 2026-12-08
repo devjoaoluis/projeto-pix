@@ -8,6 +8,8 @@ import type {
   ReportResult,
   TransferInput,
   TransferResult,
+  RegisterInput,
+  UpdateUserInput,
 } from '@/types/api';
 const TOKEN_KEY = 'pix_token';
 export const AUTH_EVENT = 'pix:logout';
@@ -17,6 +19,31 @@ const store = () =>
 export const getToken = () => store()?.getItem(TOKEN_KEY) ?? null;
 export const setToken = (token: string) => store()?.setItem(TOKEN_KEY, token);
 export const clearToken = () => store()?.removeItem(TOKEN_KEY);
+
+export interface TokenPayload {
+  sub?: string;
+  email?: string;
+  role?: string;
+}
+
+export function getTokenPayload(): TokenPayload | null {
+  const token = getToken();
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const data = JSON.parse(atob(padded)) as unknown;
+    return data && typeof data === 'object' ? (data as TokenPayload) : null;
+  } catch {
+    return null;
+  }
+}
+
+export const getUserRole = () => getTokenPayload()?.role ?? null;
+export const getUserId = () => getTokenPayload()?.sub ?? null;
+export const isAdmin = () => getUserRole()?.toUpperCase() === 'ADMIN';
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -104,10 +131,17 @@ export const api = {
       email,
       password,
     }),
+  register: (body: RegisterInput) =>
+    request<{ accessToken: string; user: User }>('/auth/register', 'POST', body),
+  me: () => request<User>('/auth/me'),
   users: () => request<User[]>('/users'),
   user: (id: string) => request<User>(`/users/${id}`),
   createUser: (body: Omit<User, 'id' | 'createdAt'>) =>
     request<User>('/users', 'POST', body),
+  updateUser: (id: string, body: UpdateUserInput) =>
+    request<User>(`/users/${id}`, 'PATCH', body),
+  removeUser: (id: string) =>
+    request<{ message: string }>(`/users/${id}`, 'DELETE'),
   accounts: () => request<Account[]>('/bank-accounts'),
   account: (id: string) => request<Account>(`/bank-accounts/${id}`),
   accountByUser: (id: string) => request<Account>(`/bank-accounts/user/${id}`),

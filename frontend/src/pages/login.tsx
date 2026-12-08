@@ -1,11 +1,11 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Zap } from 'lucide-react';
 import { api, setToken } from '@/services/api';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/shared';
+import { AuthCard, PasswordInput } from '@/components/layout/auth-card';
 
 // A API exige JWT em todas as rotas: este painel entra com e-mail e senha.
 export default function LoginPage({ onLogin }: { onLogin: () => void }) {
@@ -32,49 +32,49 @@ export default function LoginPage({ onLogin }: { onLogin: () => void }) {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-background p-4">
-      <Card className="w-full max-w-sm p-6">
-        <div className="mb-6 flex items-center gap-3">
-          <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <Zap className="size-5" aria-hidden />
-          </span>
-          <span className="text-base font-semibold">projeto-pix</span>
-        </div>
-        <h1 className="mb-4 text-2xl font-semibold">Entrar</h1>
-        <form onSubmit={submit} className="grid gap-4">
-          <Field label="E-mail">
-            {(id) => (
-              <Input
-                id={id}
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                autoFocus
-              />
-            )}
-          </Field>
-          <Field label="Senha">
-            {(id) => (
-              <Input
-                id={id}
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            )}
-          </Field>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
+    <AuthCard title="Entrar">
+      <form onSubmit={submit} className="grid gap-4">
+        <Field label="E-mail">
+          {(id) => (
+            <Input
+              id={id}
+              name="email"
+              type="email"
+              autoComplete="username"
+              spellCheck={false}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoFocus
+            />
           )}
+        </Field>
+        <Field label="Senha">
+          {(id) => (
+            <PasswordInput
+              id={id}
+              name="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          )}
+        </Field>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="grid gap-2">
           <Button type="submit" className="w-full" disabled={busy}>
             {busy ? 'Entrando...' : 'Entrar'}
           </Button>
-        </form>
-      </Card>
-    </main>
+          <Button variant="outline" className="w-full" asChild>
+            <Link to="/cadastro">Cadastrar</Link>
+          </Button>
+        </div>
+      </form>
+    </AuthCard>
   );
 }

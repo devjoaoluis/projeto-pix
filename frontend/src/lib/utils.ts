@@ -17,6 +17,12 @@ export const date = (value?: string | null) =>
     : '—';
 export const shortId = (id?: string | null) =>
   id ? `${id.slice(0, 8)}…` : '—';
+export function initials(name?: string | null): string {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 export const digits = (value: string) => value.replace(/\D/g, '');
 export function cpfMask(value: string) {
   return digits(value)

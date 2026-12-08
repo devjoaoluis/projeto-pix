@@ -27,17 +27,33 @@ export const userSchema = z.object({
       'Informe o telefone com DDD (10 ou 11 dígitos).',
     ),
 });
+export const updateUserSchema = userSchema.omit({ cpf: true });
+export const registerSchema = userSchema.extend({
+  password: z
+    .string()
+    .min(6, 'A senha deve ter no mínimo 6 caracteres.')
+    .max(128, 'Use até 128 caracteres.'),
+});
 export const amountSchema = z
   .string()
   .refine(
-    (v) =>
-      /^\d+([.,]\d{1,2})?$/.test(v) &&
-      Number(v.replace(',', '.')) > 0 &&
-      Number(v.replace(',', '.')) <= 9999999999.99 &&
-      Number.isFinite(Number(v.replace(',', '.'))),
+    (v) => {
+      const normalized = v.trim();
+      const numeric = Number(normalized.replace(',', '.'));
+      return (
+        /^(?:\d+(?:[.,]\d{1,2})?|[.,]\d{1,2})$/.test(normalized) &&
+        numeric > 0 &&
+        numeric <= 9999999999.99 &&
+        Number.isFinite(numeric)
+      );
+    },
     'Informe um valor entre R$ 0,01 e R$ 9.999.999.999,99 com até duas casas decimais.',
   );
-export const amountNumber = (value: string) => Number(value.replace(',', '.'));
+export const amountNumber = (value: string) =>
+  Number(value.trim().replace(',', '.'));
+export const isValidDailyLimit = (value: string) =>
+  /^0([.,]0{1,2})?$/.test(value.trim()) ||
+  amountSchema.safeParse(value).success;
 export const transferSchema = z.object({
   account: z.string().min(1, 'Selecione a conta.'),
   pixKey: z.string().trim().min(1, 'Informe a chave Pix.'),
