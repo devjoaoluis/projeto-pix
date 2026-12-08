@@ -20,8 +20,10 @@ describe('entrada de valores financeiros', () => {
       expect(amountSchema.safeParse(value).success).toBe(false);
   });
   it('aceita valores positivos com até duas casas', () => {
-    for (const value of ['0,01', '120', '15.50'])
+    for (const value of ['0,01', '120', '15.50', ',50', '.75'])
       expect(amountSchema.safeParse(value).success).toBe(true);
+    expect(amountNumber(',50')).toBe(0.5);
+    expect(amountNumber('.75')).toBe(0.75);
   });
 });
 describe('campos enviados para a API', () => {
