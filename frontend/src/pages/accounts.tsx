@@ -4,7 +4,7 @@ import { useAction, useLookup, useAccounts, useUsers } from '@/hooks/use-api';
 import { api } from '@/services/api';
 import type { Account } from '@/types/api';
 import { money, shortId, date } from '@/lib/utils';
-import { amountSchema, amountNumber } from '@/lib/validation';
+import { amountSchema, amountNumber, isValidDailyLimit } from '@/lib/validation';
 import { FRAUD_RULES, loadLastFraud } from '@/lib/fraud';
 import { RiskMeter } from '@/components/fraud/risk-meter';
 import { Button } from '@/components/ui/button';
@@ -296,9 +296,9 @@ export default function AccountsPage() {
             e.preventDefault();
             if (['balance', 'daily-limit'].includes(op?.action || '')) {
               const valid =
-                (op?.action === 'daily-limit' &&
-                  /^0([.,]0{1,2})?$/.test(value)) ||
-                amountSchema.safeParse(value).success;
+                op?.action === 'daily-limit'
+                  ? isValidDailyLimit(value)
+                  : amountSchema.safeParse(value).success;
               if (!valid) {
                 setError(
                   'Informe um valor válido com até duas casas decimais.',
